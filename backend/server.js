@@ -16,8 +16,16 @@ import complaintRoutes from './routes/complaintRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import trackingRoutes from './routes/trackingRoutes.js';
+import { validateJwtConfiguration } from './utils/jwt.js';
 
 dotenv.config();
+
+try {
+  validateJwtConfiguration();
+} catch (error) {
+  console.error('✗ JWT configuration failed:', error.message);
+  process.exit(1);
+}
 
 const app = express();
 app.set('trust proxy', 1);

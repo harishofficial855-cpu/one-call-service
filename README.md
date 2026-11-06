@@ -82,7 +82,7 @@ Copy `backend/.env.example` to `backend/.env`, then set:
 PORT=5000
 MONGODB_URI=mongodb://localhost:27017/one-call-service
 JWT_SECRET=generate-a-long-random-secret
-JWT_EXPIRE=1d
+JWT_EXPIRES_IN=7d
 FRONTEND_URL=http://localhost:5173
 ADMIN_EMAIL=admin@example.com
 ADMIN_PASSWORD_HASH=your-initial-bcrypt-hash
@@ -281,6 +281,7 @@ messages sent, or bookings completed. GA4 SPA page views use
 | --- | --- | --- |
 | `MONGODB_URI` | Render/backend | MongoDB Atlas connection string |
 | `JWT_SECRET` | Render/backend | Signs existing user and admin JWTs; use a long random value |
+| `JWT_EXPIRES_IN` | Render/backend | Token lifetime, e.g. `7d` or `604800` seconds |
 | `ADMIN_EMAIL` | Render/backend | Dedicated admin login email |
 | `ADMIN_PASSWORD_HASH` | Render/backend | Initial bcrypt hash used to bootstrap the MongoDB admin credential; never plaintext |
 | `RESEND_API_KEY` | Render/backend | Resend API key for reset-email delivery |
@@ -289,8 +290,9 @@ messages sent, or bookings completed. GA4 SPA page views use
 | `VITE_API_URL` | Vercel/frontend build | Render API URL ending in `/api` |
 | `VITE_GA_MEASUREMENT_ID` | Vercel/frontend build | Optional GA4 measurement ID override (`G-...`); otherwise the existing property is retained |
 
-`PORT` is supplied by Render in production; `JWT_EXPIRE` defaults to one day
-for admin tokens. SMTP settings are required for password reset email; payment,
+`PORT` is supplied by Render in production; JWTs default to a seven-day
+expiration if neither `JWT_EXPIRES_IN` nor the legacy `JWT_EXPIRE` is set.
+SMTP settings are required for password reset email; payment,
 AWS, and DNS settings are only needed where existing application features use
 them.
 
@@ -308,7 +310,8 @@ them.
 **Render**
 1. Keep the existing Node/Express service, set its root directory to `backend`,
    build command to `npm install`, and start command to `npm start`.
-2. Configure `MONGODB_URI`, a new random `JWT_SECRET`, `JWT_EXPIRE=1d`,
+2. Configure `MONGODB_URI`, a new random `JWT_SECRET`, and
+   `JWT_EXPIRES_IN=7d` (or `604800` for seven days in seconds),
    `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`,
    `FRONTEND_URL` (the exact Vercel production origin), and
    `NODE_ENV=production` in the Render environment. Use your mail provider's

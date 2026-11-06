@@ -1,19 +1,13 @@
 import User from '../models/User.js';
-import jwt from 'jsonwebtoken';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { signJwtToken } from '../utils/jwt.js';
 
 const generateToken = (user) => {
-  return jwt.sign(
-    {
-      id: user._id,
-      email: user.email,
-      role: user.role,
-    },
-    process.env.JWT_SECRET,
-    {
-      expiresIn: process.env.JWT_EXPIRE,
-    }
-  );
+  return signJwtToken({
+    id: user._id,
+    email: user.email,
+    role: user.role,
+  });
 };
 
 export const register = asyncHandler(async (req, res) => {

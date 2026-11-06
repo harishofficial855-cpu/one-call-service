@@ -3,10 +3,10 @@ import Provider from '../models/Provider.js';
 import Booking from '../models/Booking.js';
 import Payment from '../models/Payment.js';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import { randomInt } from 'node:crypto';
 import AdminCredential from '../models/AdminCredential.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { signJwtToken } from '../utils/jwt.js';
 import { isEmailConfigured, sendAdminPasswordResetCode } from '../services/email.js';
 import { hasOnlyAllowedFields } from '../utils/requestValidation.js';
 
@@ -71,9 +71,7 @@ export const loginAdmin = asyncHandler(async (req, res) => {
   }
 
   const user = { id: 'environment-admin', name: 'Admin', email: configuration.email, role: 'admin' };
-  const token = jwt.sign(user, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRE || '1d',
-  });
+  const token = signJwtToken(user);
 
   res.status(200).json({
     success: true,
