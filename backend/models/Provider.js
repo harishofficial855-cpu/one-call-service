@@ -1,5 +1,18 @@
 import mongoose from 'mongoose';
 
+export const PROVIDER_SERVICE_CATEGORIES = [
+  'Plumber',
+  'House Cleaning',
+  'Water Tank Cleaning',
+  'Painting Service',
+  'Home Construction',
+  'Electronics Repair Service',
+  'Electrical Services',
+  'Haircut',
+  'Mutton Cutter',
+  "Women's Haircut",
+];
+
 const providerSchema = new mongoose.Schema(
   {
     userId: {
@@ -9,17 +22,7 @@ const providerSchema = new mongoose.Schema(
     },
     serviceCategory: {
       type: String,
-      enum: [
-        'Plumber',
-        'House Cleaning',
-        'Water Tank Cleaning',
-        'Painting Service',
-        'Electronics Repair Service',
-        'Electrical Services',
-        'Haircut',
-        'Mutton Cutter',
-        "Women's Haircut",
-      ],
+      enum: PROVIDER_SERVICE_CATEGORIES,
       required: true,
     },
     experience: String,

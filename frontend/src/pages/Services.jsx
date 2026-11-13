@@ -20,10 +20,10 @@ export default function Services() {
 
   useEffect(() => {
     let active = true;
-    api.get('/services')
+    api.get('/services/categories')
       .then(({ data }) => {
         if (active) {
-          setCategories([...new Set((data.services || []).map((service) => service.category).filter(Boolean))]);
+          setCategories(data.categories || []);
         }
       })
       .catch(() => {

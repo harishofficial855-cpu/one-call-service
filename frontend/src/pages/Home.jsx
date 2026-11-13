@@ -18,6 +18,7 @@ const CATEGORY_ICONS = [
   [/water/i, Droplets],
   [/clean/i, SprayCan],
   [/paint/i, Paintbrush],
+  [/construction|build/i, Wrench],
   [/electronic|repair/i, Computer],
   [/chef|food/i, ChefHat],
   [/security/i, Shield],

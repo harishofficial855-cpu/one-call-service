@@ -9,7 +9,7 @@ import {
 
 const SERVICE_CATEGORIES = [
   'Haircut','Women Haircut','Plumber','Electrician',
-  'Water Tank Cleaning','House Cleaning','Painting Service','Electronics Repair Service',
+  'Water Tank Cleaning','House Cleaning','Painting Service','Electronics Repair Service','Home Construction',
   'Reels / Event Video Shoot','Chef','Security','Water Can','Tent Service',
   'Goat Cutter','Chicken Cutter','Yoga & Diet Teacher',
   'Nurse','Physiotherapy','Food Diet Teacher','Caretaker','Other',
@@ -21,7 +21,7 @@ const CATEGORY_ICONS = {
   'Reels / Event Video Shoot':'🎬','Chef':'👨‍🍳','Security':'🛡️','Water Can':'🪣','Tent Service':'⛺',
   'Goat Cutter':'🐐','Chicken Cutter':'🍗','Yoga & Diet Teacher':'🧘',
   'Nurse':'👩‍⚕️','Physiotherapy':'💪','Food Diet Teacher':'🥗',
-  'Caretaker':'🤝','Other':'🛠️',
+  'Home Construction':'🏗️','Caretaker':'🤝','Other':'🛠️',
 };
 
 const INIT = {

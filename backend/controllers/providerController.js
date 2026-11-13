@@ -1,4 +1,4 @@
-import Provider from '../models/Provider.js';
+import Provider, { PROVIDER_SERVICE_CATEGORIES } from '../models/Provider.js';
 import Booking from '../models/Booking.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
@@ -16,6 +16,12 @@ export const createProviderProfile = asyncHandler(async (req, res) => {
     return res.status(400).json({
       success: false,
       message: 'Service category and location are required',
+    });
+  }
+  if (!PROVIDER_SERVICE_CATEGORIES.includes(serviceCategory)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid service category',
     });
   }
 
@@ -89,19 +95,32 @@ export const updateProviderProfile = asyncHandler(async (req, res) => {
     serviceLocations,
     availability,
     bankDetails,
+    serviceCategory,
   } = req.body;
+
+  if (serviceCategory !== undefined && !PROVIDER_SERVICE_CATEGORIES.includes(serviceCategory)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid service category',
+    });
+  }
+
+  const updates = { updatedAt: Date.now() };
+  for (const [field, value] of Object.entries({
+    experience,
+    specialization,
+    location,
+    serviceLocations,
+    availability,
+    bankDetails,
+    serviceCategory,
+  })) {
+    if (value !== undefined) updates[field] = value;
+  }
 
   const provider = await Provider.findOneAndUpdate(
     { userId: req.user.id },
-    {
-      experience,
-      specialization,
-      location,
-      serviceLocations,
-      availability,
-      bankDetails,
-      updatedAt: Date.now(),
-    },
+    updates,
     { new: true, runValidators: true }
   );
 

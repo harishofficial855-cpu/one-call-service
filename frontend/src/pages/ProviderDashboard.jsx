@@ -4,6 +4,18 @@ import { CalendarDays, CheckCircle2, Clock3, MapPin, UserCircle } from 'lucide-r
 import api from '../services/api';
 
 const ACTIVE_STATUSES = ['Provider Assigned', 'On The Way', 'Service Started'];
+const SERVICE_CATEGORIES = [
+  'Plumber',
+  'House Cleaning',
+  'Water Tank Cleaning',
+  'Painting Service',
+  'Home Construction',
+  'Electronics Repair Service',
+  'Electrical Services',
+  'Haircut',
+  'Mutton Cutter',
+  "Women's Haircut",
+];
 
 function formatDate(date) {
   return new Date(date).toLocaleDateString(undefined, {
@@ -16,6 +28,9 @@ function formatDate(date) {
 export default function ProviderDashboard() {
   const [bookings, setBookings] = useState([]);
   const [provider, setProvider] = useState(null);
+  const [serviceCategory, setServiceCategory] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -32,7 +47,9 @@ export default function ProviderDashboard() {
         setError(bookingsResult.reason.response?.data?.message || 'We could not load your assigned bookings.');
       }
       if (providerResult.status === 'fulfilled') {
-        setProvider(providerResult.value.data.provider || null);
+        const profile = providerResult.value.data.provider || null;
+        setProvider(profile);
+        setServiceCategory(profile?.serviceCategory || '');
       } else if (providerResult.reason.response?.status !== 404) {
         setError((current) => current || 'We could not load your provider profile.');
       }
@@ -45,6 +62,20 @@ export default function ProviderDashboard() {
   const pendingCount = bookings.filter((booking) => booking.status === 'Pending' || booking.status === 'Confirmed').length;
   const activeCount = bookings.filter((booking) => ACTIVE_STATUSES.includes(booking.status)).length;
   const completedCount = bookings.filter((booking) => booking.status === 'Completed').length;
+
+  const saveServiceCategory = async (event) => {
+    event.preventDefault();
+    setSavingProfile(true);
+    setProfileError('');
+    try {
+      const { data } = await api.put('/providers', { serviceCategory });
+      setProvider(data.provider);
+    } catch (saveError) {
+      setProfileError(saveError.response?.data?.message || 'We could not update your service category.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   return (
     <section className="container-custom min-h-[60vh] py-8 sm:py-12">
@@ -63,7 +94,24 @@ export default function ProviderDashboard() {
         <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-5 sm:flex-row sm:items-center">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-blue-700 shadow-sm"><UserCircle className="h-6 w-6" /></div>
           <div className="min-w-0 flex-1">
-            <p className="font-bold text-slate-900">{provider.serviceCategory}</p>
+            <form onSubmit={saveServiceCategory} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <label className="sr-only" htmlFor="provider-service-category">Selected service category</label>
+              <select
+                id="provider-service-category"
+                value={serviceCategory}
+                onChange={(event) => setServiceCategory(event.target.value)}
+                className="w-full max-w-xs rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-bold text-slate-900"
+              >
+                {SERVICE_CATEGORIES.map((category) => <option key={category} value={category}>{category}</option>)}
+              </select>
+              <button
+                type="submit"
+                disabled={savingProfile || serviceCategory === provider.serviceCategory}
+                className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-bold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {savingProfile ? 'Saving...' : 'Save category'}
+              </button>
+            </form>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
               {provider.location && <span className="inline-flex items-center gap-1"><MapPin className="h-4 w-4 text-blue-600" />{provider.location}</span>}
               {provider.experience && <span>{provider.experience} experience</span>}
@@ -72,6 +120,7 @@ export default function ProviderDashboard() {
           {provider.isVerified && <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">Verified</span>}
         </div>
       )}
+      {profileError && <p role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{profileError}</p>}
 
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
