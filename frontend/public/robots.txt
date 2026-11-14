@@ -1,11 +1,28 @@
-User-agent: *
+User-agent: Googlebot
 Allow: /
-
-Disallow: /admin/
+Disallow: /admin
 Disallow: /dashboard
 Disallow: /my-bookings
-Disallow: /provider/
-Disallow: /login
-Disallow: /register
+Disallow: /provider/dashboard
+Disallow: /booking
+Disallow: /notifications
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /my-bookings
+Disallow: /provider/dashboard
+Disallow: /booking
+Disallow: /notifications
+
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /my-bookings
+Disallow: /provider/dashboard
+Disallow: /booking
+Disallow: /notifications
 
 Sitemap: https://one-call-service-d3r2.vercel.app/sitemap.xml
