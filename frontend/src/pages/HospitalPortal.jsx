@@ -2,68 +2,22 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight, BadgeCheck, Building2, CalendarDays, Check, ChevronRight, ClipboardList, Clock3,
-  Droplets, Factory, Hammer, HardHat, HeartPulse, History, Leaf,
-  MapPin, Menu, Paintbrush, Phone, Search, ShieldCheck, Sparkles, Thermometer,
-  UserCircle, Users, Shirt, Wrench, X, Zap,
+  History, MapPin, Menu, Phone, Search, UserCircle, Wrench, X,
 } from 'lucide-react';
 import hospitalApi from '../services/hospitalApi';
 import { clearHospitalSession, getHospitalToken, getHospitalUser, saveHospitalSession } from '../services/hospitalSession';
+import { HOSPITAL_SERVICE_CATEGORIES as SERVICE_CATEGORIES } from '../data/hospitalServiceCategories';
 
 const SELECTION_KEY = 'hospitalSelectedServices';
 
-const SERVICE_CATEGORIES = [
-  {
-    name: 'Hospital Facility Services',
-    description: 'Reliable support for a clean, comfortable, well-maintained care environment.',
-    icon: Building2,
-    services: [
-      { name: 'Housekeeping', icon: Sparkles, description: 'Scheduled housekeeping support for hospital spaces and common areas.' },
-      { name: 'Hospital Deep Cleaning', icon: Sparkles, description: 'Detailed deep-cleaning support tailored to hospital facilities.' },
-      { name: 'Facility Management', icon: Building2, description: 'Coordinated day-to-day facility operations and support.' },
-      { name: 'Pest Control', icon: ShieldCheck, description: 'Planned pest management for hospital buildings and grounds.' },
-      { name: 'Gardening and Landscaping', icon: Leaf, description: 'Landscaping care for hospital gardens and outdoor spaces.' },
-    ],
-  },
-  {
-    name: 'Hospital Maintenance Services',
-    description: 'Keep essential building systems and equipment dependable.',
-    icon: Wrench,
-    services: [
-      { name: 'Electrical Maintenance', icon: Zap, description: 'Electrical system inspections, repairs, and ongoing maintenance.' },
-      { name: 'Plumbing', icon: Droplets, description: 'Plumbing repairs and maintenance for hospital facilities.' },
-      { name: 'AC and HVAC Maintenance', icon: Thermometer, description: 'Maintenance support for air conditioning and HVAC systems.' },
-      { name: 'Lift Maintenance', icon: Wrench, description: 'Scheduled maintenance and repair coordination for lifts.' },
-      { name: 'Biomedical Equipment Maintenance', icon: HeartPulse, description: 'Service support for biomedical equipment and related assets.' },
-    ],
-  },
-  {
-    name: 'Hospital Support Services',
-    description: 'Dedicated operational support for patients, staff, and hospital workflows.',
-    icon: Users,
-    services: [
-      { name: 'Security Services', icon: ShieldCheck, description: 'Security staffing and facility safety support.' },
-      { name: 'Patient Attendants', icon: UserCircle, description: 'Patient attendant support based on your hospital requirements.' },
-      { name: 'Laundry Services', icon: Shirt, description: 'Laundry and linen services for hospital operations.' },
-      { name: 'Medical Waste Management', icon: Factory, description: 'Coordinated medical waste collection and management support.' },
-    ],
-  },
-  {
-    name: 'Other Hospital Requirements',
-    description: 'Additional projects and services to meet your facility’s needs.',
-    icon: HardHat,
-    services: [
-      { name: 'Hospital Construction and Renovation', icon: Hammer, description: 'Construction, improvement, and renovation project support.' },
-      { name: 'Painting', icon: Paintbrush, description: 'Interior and exterior painting service coordination.' },
-      { name: 'Water Supply Services', icon: Droplets, description: 'Water supply support for hospital operations.' },
-      { name: 'Equipment Repair and Maintenance', icon: Wrench, description: 'Repair and maintenance support for hospital equipment.' },
-    ],
-  },
-];
-
 const ALL_SERVICES = SERVICE_CATEGORIES.flatMap((category) => category.services);
+const SERVICE_NAMES = new Set(ALL_SERVICES.map((service) => service.name));
 const readSelection = () => {
   try {
-    return JSON.parse(window.sessionStorage.getItem(SELECTION_KEY) || '[]');
+    const selection = JSON.parse(window.sessionStorage.getItem(SELECTION_KEY) || '[]');
+    return Array.isArray(selection)
+      ? selection.filter((item) => item && SERVICE_NAMES.has(item.serviceName))
+      : [];
   } catch {
     window.sessionStorage.removeItem(SELECTION_KEY);
     return [];
@@ -125,7 +79,7 @@ function HospitalHeader({ hospital, search, setSearch, onSearch, onSignOut }) {
             ) : (
               <>
                 <Link to="/hospital/login" onClick={() => setMenuOpen(false)} className="rounded-lg px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-900">Hospital Sign In</Link>
-                <Link to="/hospital/register" onClick={() => setMenuOpen(false)} className="rounded-xl bg-blue-900 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-800">Hospital Registration</Link>
+                <Link to="/hospital/provider-register" onClick={() => setMenuOpen(false)} className="rounded-xl bg-blue-900 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-blue-800">Hospital Service Register</Link>
               </>
             )}
           </nav>
@@ -469,8 +423,8 @@ export default function HospitalPortal() {
                     <a href="#services" className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3.5 text-sm font-extrabold text-blue-950 shadow-lg shadow-amber-900/20 transition hover:bg-amber-300">
                       Explore services <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </a>
-                    <Link to={hospital ? '/hospital/requests' : '/hospital/register'} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/5 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-white/10">
-                      {hospital ? 'Track my requests' : 'Register your hospital'} <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                    <Link to={hospital ? '/hospital/requests' : '/hospital/provider-register'} className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/5 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-white/10">
+                      {hospital ? 'Track my requests' : 'Hospital Service Register'} <ChevronRight className="h-4 w-4" aria-hidden="true" />
                     </Link>
                   </div>
                   <p className="mt-5 text-xs font-semibold tracking-wide text-blue-200">One Call. Every Service.</p>

@@ -65,7 +65,7 @@ export default function HospitalAuth() {
               <p className="mt-8 text-xs font-bold uppercase tracking-[0.24em] text-amber-300">One Call. Every Service.</p>
               <h1 className="mt-4 text-4xl font-black leading-tight">A trusted services partner for your hospital.</h1>
               <p className="mt-5 max-w-sm leading-7 text-blue-100">
-                Coordinate facility, maintenance, support, and emergency requirements in one dedicated portal.
+                Coordinate patient care, facility, maintenance, and support requirements in one dedicated portal.
               </p>
             </div>
             <p className="relative text-sm text-blue-200">One Call Service · Hospital Services</p>
@@ -83,10 +83,10 @@ export default function HospitalAuth() {
               <Building2 className="h-6 w-6" aria-hidden="true" />
             </span>
             <h2 className="mt-5 text-3xl font-black tracking-tight text-slate-900">
-              {registering ? 'Register your hospital' : 'Hospital sign in'}
+              {registering ? 'Hospital account registration' : 'Hospital sign in'}
             </h2>
             <p className="mt-2 text-sm leading-6 text-slate-500">
-              {registering ? 'Create a private account to manage your service requests.' : 'Access your hospital profile and request history.'}
+              {registering ? 'Create a private account to submit and track hospital service requests.' : 'Access your hospital profile and request history.'}
             </p>
 
             {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
@@ -147,9 +147,9 @@ export default function HospitalAuth() {
             </form>
 
             <p className="mt-6 text-center text-sm text-slate-600">
-              {registering ? 'Already registered?' : 'New to Hospital Services?'}{' '}
+              {registering ? 'Already registered?' : 'Need a hospital request account?'}{' '}
               <Link to={registering ? '/hospital/login' : '/hospital/register'} className="font-bold text-blue-800 hover:text-blue-950">
-                {registering ? 'Sign in' : 'Register your hospital'}
+                {registering ? 'Sign in' : 'Create an account'}
               </Link>
             </p>
             <Link to="/" className="mt-6 block text-center text-xs font-semibold text-slate-400 hover:text-blue-700">Return to Home Services</Link>

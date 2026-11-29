@@ -262,12 +262,13 @@ Create a new account during registration with role "provider"
 
 ### Hospital Services Flow
 1. Open `/hospital` or select **HOSPITAL SERVICES** in the main navigation.
-2. Register a separate hospital account or sign in at `/hospital/login`.
-3. Browse the facility, maintenance, support, and additional hospital service categories.
-4. Open a service to set its quantity and details; select multiple services as needed.
-5. Submit the hospital, contact, location, date, and priority details with the request.
-6. Track open requests and completed/cancelled request history in the hospital account.
-7. Admins can review requests in the separate **Hospital Requests** tab at `/admin`, contact the hospital, assign a provider, and update request status.
+2. Hospital management can create a separate request account or sign in at `/hospital/login`.
+3. Hospital service providers can use **Hospital Service Register** to submit an application at `/hospital/provider-register`.
+4. Browse the 25 patient-care, operations, medical-support, and infrastructure services.
+5. Open a service to set its quantity and details; select multiple services as needed.
+6. Submit the hospital, contact, location, date, and priority details with the request.
+7. Track open requests and completed/cancelled request history in the hospital account.
+8. Admins can review requests in **Hospital Requests** and provider applications in **Hospital Providers** at `/admin`.
 
 ## 🌐 API Endpoints
 
@@ -284,8 +285,12 @@ Create a new account during registration with role "provider"
 - `GET /api/hospitals/me` and `PUT /api/hospitals/profile` - Read/update the signed-in hospital profile
 - `POST /api/hospitals/requests` and `GET /api/hospitals/requests` - Submit and view requests belonging to the signed-in hospital
 - `GET /api/hospitals/admin/requests` and `PUT /api/hospitals/admin/requests/:id` - Admin-only request review, status, and provider assignment
+- `POST /api/hospital-service-providers/register` - Public multipart provider application with business details and uploads
+- `GET /api/hospital-service-providers/admin` - Admin-only provider application list (file contents excluded)
+- `GET /api/hospital-service-providers/admin/:id` - Admin-only application details and uploaded files
+- `PUT /api/hospital-service-providers/admin/:id/status` - Admin-only status update (`Pending`, `Under Review`, `Approved`, `Rejected`)
 
-Hospital accounts and requests use separate MongoDB collections and a separate hospital JWT session. Hospital request reads are scoped to the authenticated hospital; home-service accounts and bookings are unchanged.
+Hospital accounts, requests, and service-provider applications use separate MongoDB collections and separate access flows. Hospital request reads remain scoped to the authenticated hospital; provider applications are reviewed only by admins. Provider uploads accept JPG, PNG, WebP, or PDF files with a 1 MB per-file and 6 MB combined limit. Home-service accounts, providers, and bookings are unchanged.
 
 The tracking endpoint accepts only page views and provider `call`/`whatsapp`
 button clicks. It stores an event ID, service/provider-card ID, action, page

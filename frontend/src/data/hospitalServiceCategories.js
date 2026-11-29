@@ -1,0 +1,88 @@
+import {
+  Building2, Droplets, Factory, HeartPulse, Paintbrush, ShieldCheck, Shirt, Sparkles,
+  Thermometer, UserCircle, Users, Wrench, Zap,
+} from 'lucide-react';
+
+export const HOSPITAL_SERVICE_CATEGORIES = [
+  {
+    name: 'Patient Care Services',
+    description: 'Care and clinical support services for patients and hospital teams.',
+    icon: HeartPulse,
+    services: [
+      { name: 'Patient Care Services', icon: UserCircle, description: 'Patient support services tailored to your facility’s care requirements.' },
+      { name: 'Nursing Services', icon: HeartPulse, description: 'Qualified nursing support for your hospital and care teams.' },
+      { name: 'Home Nursing Services', icon: UserCircle, description: 'Home-based nursing support coordinated for your patients.' },
+      { name: 'Physiotherapy Services', icon: HeartPulse, description: 'Physiotherapy support for patient recovery and rehabilitation.' },
+    ],
+  },
+  {
+    name: 'Hospital Operations & Support',
+    description: 'Essential operational services to help your hospital run smoothly.',
+    icon: Building2,
+    services: [
+      { name: 'Hospital Housekeeping', icon: Sparkles, description: 'Scheduled housekeeping support for hospital spaces and common areas.' },
+      { name: 'Hospital Cleaning Services', icon: Sparkles, description: 'Professional cleaning services for hospital facilities.' },
+      { name: 'Hospital Security Services', icon: ShieldCheck, description: 'Security staffing and facility safety support.' },
+      { name: 'Hospital Laundry Services', icon: Shirt, description: 'Laundry and linen services for hospital operations.' },
+      { name: 'Hospital Canteen & Catering Services', icon: Users, description: 'Canteen and catering support for patients, visitors, and staff.' },
+      { name: 'Hospital Pest Control', icon: ShieldCheck, description: 'Planned pest management for hospital buildings and grounds.' },
+    ],
+  },
+  {
+    name: 'Medical Equipment & Clinical Support',
+    description: 'Medical equipment, diagnostics, and specialist operational support.',
+    icon: Factory,
+    services: [
+      { name: 'Medical Equipment Supply', icon: Building2, description: 'Medical equipment sourcing and supply coordination.' },
+      { name: 'Medical Equipment Repair & Maintenance', icon: Wrench, description: 'Repair and preventive maintenance for medical equipment.' },
+      { name: 'Medical Oxygen Cylinder Supply', icon: Factory, description: 'Medical oxygen cylinder supply coordination.' },
+      { name: 'Medical Gas Pipeline Maintenance', icon: Wrench, description: 'Inspection and maintenance support for medical gas pipelines.' },
+      { name: 'Diagnostic & Laboratory Services', icon: HeartPulse, description: 'Diagnostic and laboratory services for hospital requirements.' },
+      { name: 'Blood Sample Collection', icon: HeartPulse, description: 'Blood sample collection support coordinated to your needs.' },
+      { name: 'Biomedical Waste Management', icon: Factory, description: 'Coordinated biomedical waste collection and management support.' },
+    ],
+  },
+  {
+    name: 'Facility Maintenance & Infrastructure',
+    description: 'Maintain the building systems and infrastructure your care depends on.',
+    icon: Wrench,
+    services: [
+      { name: 'Hospital Plumbing Services', icon: Droplets, description: 'Plumbing repairs and maintenance for hospital facilities.' },
+      { name: 'Hospital Electrical Maintenance', icon: Zap, description: 'Electrical system inspections, repairs, and ongoing maintenance.' },
+      { name: 'Hospital AC & HVAC Maintenance', icon: Thermometer, description: 'Maintenance support for air conditioning and HVAC systems.' },
+      { name: 'Hospital Furniture Supply & Repair', icon: Wrench, description: 'Hospital furniture sourcing, repair, and maintenance.' },
+      { name: 'Hospital Painting Services', icon: Paintbrush, description: 'Interior and exterior painting service coordination.' },
+      { name: 'Hospital Civil & Building Maintenance', icon: Building2, description: 'Civil repairs and building maintenance project support.' },
+      { name: 'Hospital RO Water Plant Maintenance', icon: Droplets, description: 'Inspection and maintenance support for hospital RO water plants.' },
+      { name: 'Hospital Fire Safety Equipment Maintenance', icon: ShieldCheck, description: 'Inspection and maintenance support for fire safety equipment.' },
+    ],
+  },
+];
+
+export const HOSPITAL_SERVICE_NAMES = [
+  'Patient Care Services',
+  'Nursing Services',
+  'Home Nursing Services',
+  'Hospital Housekeeping',
+  'Hospital Cleaning Services',
+  'Hospital Security Services',
+  'Hospital Laundry Services',
+  'Medical Equipment Supply',
+  'Medical Equipment Repair & Maintenance',
+  'Medical Oxygen Cylinder Supply',
+  'Medical Gas Pipeline Maintenance',
+  'Diagnostic & Laboratory Services',
+  'Blood Sample Collection',
+  'Physiotherapy Services',
+  'Biomedical Waste Management',
+  'Hospital Pest Control',
+  'Hospital Plumbing Services',
+  'Hospital Electrical Maintenance',
+  'Hospital AC & HVAC Maintenance',
+  'Hospital Canteen & Catering Services',
+  'Hospital Furniture Supply & Repair',
+  'Hospital Painting Services',
+  'Hospital Civil & Building Maintenance',
+  'Hospital RO Water Plant Maintenance',
+  'Hospital Fire Safety Equipment Maintenance',
+];

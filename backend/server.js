@@ -17,6 +17,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import trackingRoutes from './routes/trackingRoutes.js';
 import hospitalRoutes from './routes/hospitalRoutes.js';
+import hospitalServiceProviderRoutes from './routes/hospitalServiceProviderRoutes.js';
 import { validateJwtConfiguration } from './utils/jwt.js';
 
 dotenv.config();
@@ -70,6 +71,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/tracking', trackingRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/hospitals', hospitalRoutes);
+app.use('/api/hospital-service-providers', hospitalServiceProviderRoutes);
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({ success: true, message: 'Server is running' });

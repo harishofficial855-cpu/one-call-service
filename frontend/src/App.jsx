@@ -29,6 +29,7 @@ import AIChatbot from './components/AIChatbot';
 import AnalyticsTracker from './components/AnalyticsTracker';
 import HospitalPortal from './pages/HospitalPortal';
 import HospitalAuth from './pages/HospitalAuth';
+import HospitalServiceProviderRegistration from './pages/HospitalServiceProviderRegistration';
 import { getHospitalToken } from './services/hospitalSession';
 
 const ProtectedRoute = ({ children, requiredRole }) => {
@@ -80,6 +81,7 @@ function AppLayout({ user }) {
             <Route path="/hospital" element={<HospitalPortal />} />
             <Route path="/hospital/login" element={<HospitalAuth />} />
             <Route path="/hospital/register" element={<HospitalAuth />} />
+            <Route path="/hospital/provider-register" element={<HospitalServiceProviderRegistration />} />
             <Route path="/hospital/requests" element={<HospitalProtectedRoute><HospitalPortal /></HospitalProtectedRoute>} />
             <Route path="/hospital/profile" element={<HospitalProtectedRoute><HospitalPortal /></HospitalProtectedRoute>} />
 
