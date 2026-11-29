@@ -9,6 +9,7 @@ import { useAuthStore, useNotificationStore } from '../store';
 
 const navLinks = [
   ['/services', 'Services'],
+  ['/hospital', 'HOSPITAL SERVICES'],
   ['/offers', 'Offers'],
   ['/about', 'About'],
   ['/contact', 'Contact'],

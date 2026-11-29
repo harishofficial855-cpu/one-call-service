@@ -27,6 +27,9 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import AIChatbot from './components/AIChatbot';
 import AnalyticsTracker from './components/AnalyticsTracker';
+import HospitalPortal from './pages/HospitalPortal';
+import HospitalAuth from './pages/HospitalAuth';
+import { getHospitalToken } from './services/hospitalSession';
 
 const ProtectedRoute = ({ children, requiredRole }) => {
   const user = useAuthStore((state) => state.user);
@@ -43,15 +46,23 @@ const AdminPortal = () => {
   return <AdminLogin />;
 };
 
-export default function App() {
-  const user = useAuthStore((state) => state.user);
+const HospitalProtectedRoute = ({ children }) => {
+  const location = useLocation();
+  if (!getHospitalToken()) {
+    return <Navigate to="/hospital/login" state={{ from: location }} replace />;
+  }
+  return children;
+};
 
+function AppLayout({ user }) {
+  const { pathname } = useLocation();
+  const hospitalPortal = pathname.startsWith('/hospital');
   return (
-    <BrowserRouter>
+    <>
       <AnalyticsTracker />
       <div className="flex flex-col min-h-screen">
-        <Navbar />
-        <main className="flex-grow pb-20 md:pb-0">
+        {!hospitalPortal && <Navbar />}
+        <main className={hospitalPortal ? 'flex-grow' : 'flex-grow pb-20 md:pb-0'}>
           <Routes>
             {/* Public */}
             <Route path="/" element={<Home />} />
@@ -64,6 +75,13 @@ export default function App() {
             <Route path="/about" element={<About />} />
             <Route path="/contact" element={<Contact />} />
             <Route path="/register-provider" element={<RegisterProvider />} />
+
+            {/* Separate hospital portal and authentication */}
+            <Route path="/hospital" element={<HospitalPortal />} />
+            <Route path="/hospital/login" element={<HospitalAuth />} />
+            <Route path="/hospital/register" element={<HospitalAuth />} />
+            <Route path="/hospital/requests" element={<HospitalProtectedRoute><HospitalPortal /></HospitalProtectedRoute>} />
+            <Route path="/hospital/profile" element={<HospitalProtectedRoute><HospitalPortal /></HospitalProtectedRoute>} />
 
             {/* Auth */}
             {!user && (
@@ -88,10 +106,20 @@ export default function App() {
             <Route path="*" element={<NotFound />} />
           </Routes>
         </main>
-        <Footer />
-        <AIChatbot />
+        {!hospitalPortal && <Footer />}
+        {!hospitalPortal && <AIChatbot />}
         <Analytics />
       </div>
+    </>
+  );
+}
+
+export default function App() {
+  const user = useAuthStore((state) => state.user);
+
+  return (
+    <BrowserRouter>
+      <AppLayout user={user} />
     </BrowserRouter>
   );
 }

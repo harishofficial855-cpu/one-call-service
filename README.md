@@ -166,6 +166,7 @@ The frontend will start at: **http://localhost:5173**
 
 ### Admin Features
 - ✅ View dashboard statistics
+- ✅ Review and manage hospital service requests separately from home-service bookings
 - ✅ Private `/admin` dashboard with environment-backed login
 - ✅ Date-filtered page-view and provider-contact reports
 - ✅ Manage customers
@@ -177,6 +178,7 @@ The frontend will start at: **http://localhost:5173**
 
 ### Public Features
 - ✅ Homepage with service preview
+- ✅ Separate Hospital Services portal at `/hospital`
 - ✅ Service catalog with filtering
 - ✅ Offers page
 - ✅ About page
@@ -258,6 +260,15 @@ Create a new account during registration with role "provider"
 4. Manage users and services
 5. If locked out, use **Forgot Password?** and complete the emailed-code flow
 
+### Hospital Services Flow
+1. Open `/hospital` or select **HOSPITAL SERVICES** in the main navigation.
+2. Register a separate hospital account or sign in at `/hospital/login`.
+3. Browse the facility, maintenance, support, and additional hospital service categories.
+4. Open a service to set its quantity and details; select multiple services as needed.
+5. Submit the hospital, contact, location, date, and priority details with the request.
+6. Track open requests and completed/cancelled request history in the hospital account.
+7. Admins can review requests in the separate **Hospital Requests** tab at `/admin`, contact the hospital, assign a provider, and update request status.
+
 ## 🌐 API Endpoints
 
 ### Admin and Tracking
@@ -266,6 +277,15 @@ Create a new account during registration with role "provider"
 - `POST /api/admin/password-reset/confirm` - Verify the code and set a new password (rate limited)
 - `GET /api/admin/analytics?from=YYYY-MM-DD&to=YYYY-MM-DD` - Admin-only analytics report
 - `POST /api/tracking/events` - Public, validated and rate-limited event collection
+
+### Hospital Services
+- `POST /api/hospitals/register` - Register a hospital-only account
+- `POST /api/hospitals/login` - Sign in to the hospital portal
+- `GET /api/hospitals/me` and `PUT /api/hospitals/profile` - Read/update the signed-in hospital profile
+- `POST /api/hospitals/requests` and `GET /api/hospitals/requests` - Submit and view requests belonging to the signed-in hospital
+- `GET /api/hospitals/admin/requests` and `PUT /api/hospitals/admin/requests/:id` - Admin-only request review, status, and provider assignment
+
+Hospital accounts and requests use separate MongoDB collections and a separate hospital JWT session. Hospital request reads are scoped to the authenticated hospital; home-service accounts and bookings are unchanged.
 
 The tracking endpoint accepts only page views and provider `call`/`whatsapp`
 button clicks. It stores an event ID, service/provider-card ID, action, page
@@ -407,6 +427,8 @@ npm run preview    # Preview production build
 
 ### Collections
 - **Users** - Customers, providers, admins
+- **Hospitals** - Separate hospital portal accounts
+- **HospitalRequests** - Hospital facility and support service requests, separate from home bookings
 - **Services** - Available services
 - **Bookings** - Service bookings
 - **Locations** - Serviceable areas
