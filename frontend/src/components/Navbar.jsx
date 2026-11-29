@@ -63,12 +63,105 @@ function MobileNavigation({ user, unreadCount }) {
 export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const { user, logout } = useAuthStore();
+  const [locationOpen, setLocationOpen] = useState(false);
+  const [locationSearch, setLocationSearch] = useState('');
+  const [locationOptions, setLocationOptions] = useState([]);
+  const [locationLoading, setLocationLoading] = useState(false);
+  const [locationError, setLocationError] = useState('');
+  const { user, logout, updateUser } = useAuthStore();
   const { unreadCount, setUnreadCount } = useNotificationStore();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const dashboardPath = DashboardLink({ user });
-  const locationLabel = [user?.address?.area, user?.address?.city].filter(Boolean).join(', ');
+  const [storedLocation, setStoredLocation] = React.useState(() => {
+    try {
+      return JSON.parse(window.localStorage.getItem('selectedLocation') || 'null');
+    } catch {
+      return null;
+    }
+  });
+  const selectedAddress = user?.address?.area || user?.address?.city
+    ? user.address
+    : storedLocation;
+  const locationLabel = [selectedAddress?.area, selectedAddress?.city].filter(Boolean).join(', ');
+
+  const loadLocations = React.useCallback(async (query = '') => {
+    setLocationLoading(true);
+    setLocationError('');
+    try {
+      const { data } = await api.get('/locations', { params: query ? { search: query } : {} });
+      setLocationOptions(data.locations || []);
+    } catch (error) {
+      setLocationError(error.response?.data?.message || 'Could not load locations.');
+    } finally {
+      setLocationLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    if (!locationOpen) return undefined;
+    const timeout = window.setTimeout(() => loadLocations(locationSearch), 250);
+    return () => window.clearTimeout(timeout);
+  }, [locationOpen, locationSearch, loadLocations]);
+
+  const openLocationPicker = () => {
+    setLocationOpen(true);
+    setLocationError('');
+    loadLocations('');
+  };
+
+  const saveLocation = async (location) => {
+    const address = {
+      area: location.name,
+      city: location.city,
+      state: location.state,
+      pincode: location.pincode,
+      latitude: location.latitude,
+      longitude: location.longitude,
+      locationId: location.id,
+    };
+    window.localStorage.setItem('selectedLocation', JSON.stringify(address));
+    setStoredLocation(address);
+    if (user) {
+      try {
+        const { data } = await api.post('/locations/select', {
+          locationId: location.id,
+        });
+        updateUser({ address: data.address || address });
+      } catch (error) {
+        setLocationError(error.response?.data?.message || 'Could not save your location.');
+      }
+    }
+    setLocationOpen(false);
+  };
+
+  const useCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      setLocationError('Geolocation is not supported by this browser.');
+      return;
+    }
+    setLocationLoading(true);
+    setLocationError('');
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        try {
+          const { data } = await api.get('/locations/resolve', {
+            params: { latitude: coords.latitude, longitude: coords.longitude },
+          });
+          await saveLocation(data.location);
+        } catch (error) {
+          setLocationError(error.response?.data?.message || 'Could not detect your location.');
+        } finally {
+          setLocationLoading(false);
+        }
+      },
+      (error) => {
+        setLocationLoading(false);
+        setLocationError(error.code === 1 ? 'Location access was denied.' : 'Could not get your current location.');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 }
+    );
+  };
 
   React.useEffect(() => {
     if (!user) {
@@ -111,13 +204,13 @@ export default function Navbar() {
               </span>
             </Link>
 
-            <Link to="/services" className="hidden min-w-[125px] items-center gap-2 rounded-xl px-2 py-2 text-slate-600 transition hover:bg-blue-50 hover:text-blue-800 lg:flex">
+            <button type="button" onClick={openLocationPicker} className="hidden min-w-[125px] items-center gap-2 rounded-xl px-2 py-2 text-left text-slate-600 transition hover:bg-blue-50 hover:text-blue-800 lg:flex">
               <MapPin className="h-5 w-5 shrink-0 text-blue-700" aria-hidden="true" />
               <span className="min-w-0 leading-tight">
                 <span className="block text-[10px] text-slate-500">Your location</span>
                 <span className="block max-w-32 truncate text-xs font-bold">{locationLabel || 'Choose location'}</span>
               </span>
-            </Link>
+            </button>
 
             <form onSubmit={submitSearch} className="hidden max-w-xl flex-1 items-center rounded-xl border border-slate-200 bg-slate-50 px-3 transition focus-within:border-blue-400 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-100 md:flex">
               <Search className="h-4 w-4 text-blue-600" aria-hidden="true" />
@@ -194,6 +287,9 @@ export default function Navbar() {
           {mobileOpen && (
             <div className="border-t border-slate-100 py-3 lg:hidden">
               <div className="grid gap-1">
+                <button type="button" onClick={() => { setMobileOpen(false); openLocationPicker(); }} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-semibold text-slate-700 hover:bg-blue-50">
+                  <MapPin className="h-4 w-4 text-blue-700" /> {locationLabel || 'Choose location'}
+                </button>
                 {navLinks.map(([path, label]) => (
                   <Link key={path} to={path} onClick={() => setMobileOpen(false)} className="rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800">{label}</Link>
                 ))}
@@ -213,6 +309,43 @@ export default function Navbar() {
           )}
         </div>
       </header>
+      {locationOpen && (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/40 p-0 backdrop-blur-sm sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Choose location">
+          <div className="w-full max-w-md rounded-t-3xl bg-white p-5 shadow-2xl sm:rounded-3xl">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-blue-600">Delivery area</p>
+                <h2 className="mt-1 text-xl font-extrabold text-slate-900">Choose your location</h2>
+              </div>
+              <button type="button" onClick={() => setLocationOpen(false)} aria-label="Close location picker" className="rounded-full p-2 text-slate-500 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <button type="button" onClick={useCurrentLocation} disabled={locationLoading} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-60">
+              <MapPin className="h-4 w-4" /> Use my current location
+            </button>
+            <label className="mt-4 flex items-center gap-2 rounded-xl border border-slate-200 px-3">
+              <Search className="h-4 w-4 text-slate-400" />
+              <span className="sr-only">Search locations</span>
+              <input value={locationSearch} onChange={(event) => setLocationSearch(event.target.value)} placeholder="Search area or city" className="min-w-0 flex-1 py-3 text-sm outline-none" />
+            </label>
+            {locationError && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">{locationError}</p>}
+            <div className="mt-3 max-h-72 space-y-1 overflow-y-auto">
+              {locationLoading && <p className="py-3 text-center text-sm text-slate-500">Loading locations...</p>}
+              {!locationLoading && locationOptions.map((location) => (
+                <button key={location.id || location._id} type="button" onClick={() => saveLocation(location)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-blue-50">
+                  <MapPin className="h-4 w-4 shrink-0 text-blue-600" />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-bold text-slate-800">{location.name}</span>
+                    <span className="block truncate text-xs text-slate-500">{[location.city, location.state].filter(Boolean).join(', ')}</span>
+                  </span>
+                </button>
+              ))}
+              {!locationLoading && locationOptions.length === 0 && !locationError && <p className="py-3 text-center text-sm text-slate-500">No locations found.</p>}
+            </div>
+          </div>
+        </div>
+      )}
       <MobileNavigation user={user} unreadCount={unreadCount} />
     </>
   );

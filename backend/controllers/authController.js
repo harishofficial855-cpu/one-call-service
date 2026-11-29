@@ -40,6 +40,7 @@ export const register = asyncHandler(async (req, res) => {
     name, email, password, phone,
     role: role || 'customer',
     profilePhoto: profilePhoto || '',
+    address: typeof address === 'string' ? { street: address } : address,
   };
 
   if (role === 'provider') {
@@ -67,6 +68,7 @@ export const register = asyncHandler(async (req, res) => {
       phone: user.phone,
       role: user.role,
       profilePhoto: user.profilePhoto,
+      address: user.address,
     },
   });
 });
@@ -103,6 +105,7 @@ export const login = asyncHandler(async (req, res) => {
       phone: user.phone,
       role: user.role,
       profilePhoto: user.profilePhoto,
+      address: user.address,
     },
   });
 });
@@ -125,18 +128,16 @@ export const getProfile = asyncHandler(async (req, res) => {
 
 export const updateProfile = asyncHandler(async (req, res) => {
   const { name, phone, profilePhoto, address } = req.body;
+  const updates = { updatedAt: Date.now() };
+  if (name !== undefined) updates.name = name;
+  if (phone !== undefined) updates.phone = phone;
+  if (profilePhoto !== undefined) updates.profilePhoto = profilePhoto;
+  if (address !== undefined) updates.address = address;
 
-  const user = await User.findByIdAndUpdate(
-    req.user.id,
-    {
-      name,
-      phone,
-      profilePhoto,
-      address,
-      updatedAt: Date.now(),
-    },
-    { new: true, runValidators: true }
-  );
+  const user = await User.findByIdAndUpdate(req.user.id, updates, {
+    new: true,
+    runValidators: true,
+  });
 
   res.status(200).json({
     success: true,

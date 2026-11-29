@@ -39,6 +39,9 @@ const userSchema = new mongoose.Schema(
       area: String,
       city: String,
       pincode: String,
+      latitude: Number,
+      longitude: Number,
+      locationId: String,
     },
     // Provider-specific fields
     serviceCategory: { type: String },
