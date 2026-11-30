@@ -3,6 +3,7 @@ import {
   createHospitalRequest,
   getAllHospitalRequests,
   getHospitalProfile,
+  getHospitalRequestProviders,
   getHospitalRequests,
   loginHospital,
   registerHospital,
@@ -21,6 +22,7 @@ router.get('/me', ...hospitalAuth, getHospitalProfile);
 router.put('/profile', ...hospitalAuth, updateHospitalProfile);
 router.post('/requests', ...hospitalAuth, createHospitalRequest);
 router.get('/requests', ...hospitalAuth, getHospitalRequests);
+router.get('/requests/:id/providers', ...hospitalAuth, getHospitalRequestProviders);
 router.get('/admin/requests', ...adminAuth, getAllHospitalRequests);
 router.put('/admin/requests/:id', ...adminAuth, updateHospitalRequest);
 

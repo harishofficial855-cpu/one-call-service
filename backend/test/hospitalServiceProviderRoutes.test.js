@@ -52,9 +52,9 @@ test('hospital provider registrations are public but application review is admin
       email: 'service@example.com',
       businessAddress: '1 Health Avenue',
       city: 'Warangal',
-      serviceCategory: 'Patient Care Services',
-      specificServicesOffered: 'Patient care support',
-      serviceDescription: 'Care support for hospitals.',
+      serviceCategory: 'Medical Oxygen Cylinder Supply',
+      specificServicesOffered: 'Medical oxygen cylinder delivery and refill support',
+      serviceDescription: 'Medical oxygen cylinder supply for hospitals.',
       yearsOfExperience: '5',
       numberOfEmployees: '10',
       serviceAvailability: '24/7',
@@ -70,7 +70,8 @@ test('hospital provider registrations are public but application review is admin
       body: formData,
     });
     assert.equal(submission.status, 201);
-    assert.equal(savedApplication.serviceCategory, 'Patient Care Services');
+    assert.equal(savedApplication.serviceCategory, 'Medical Oxygen Cylinder Supply');
+    assert.equal(savedApplication.serviceCoverageArea, 'Warangal and Hanamkonda');
     assert.equal(savedApplication.businessLogo.data, `data:image/png;base64,${Buffer.from(pngSignature).toString('base64')}`);
     assert.deepEqual((await submission.json()).registration, {
       id: '507f1f77bcf86cd799439011',

@@ -174,7 +174,7 @@ function RequestStatus({ status }) {
   return <span className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ring-1 ring-inset ${styles[status] || styles.Pending}`}>{status}</span>;
 }
 
-function RequestCard({ request }) {
+function RequestCard({ request, providerMatches = {}, providerLoading = false, providerError = '' }) {
   return (
     <article className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -202,6 +202,65 @@ function RequestCard({ request }) {
         ))}
       </ul>
       {request.requirementDescription && <p className="mt-4 rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-600">{request.requirementDescription}</p>}
+      <section className="mt-5 border-t border-slate-100 pt-5" aria-label="Matching registered service providers">
+        <h4 className="text-sm font-extrabold text-blue-950">Matching registered service providers</h4>
+        {providerLoading ? (
+          <p role="status" className="mt-3 text-sm text-slate-500">Finding approved providers in your area...</p>
+        ) : providerError ? (
+          <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-700">{providerError}</p>
+        ) : request.services.map((service) => {
+          const providers = providerMatches[service.serviceName] || [];
+          return (
+            <div key={service.serviceName} className="mt-4">
+              <h5 className="text-xs font-bold uppercase tracking-wide text-slate-500">{service.serviceName}</h5>
+              {providers.length ? (
+                <div className="mt-3 grid gap-4">
+                  {providers.map((provider) => (
+                    <article key={provider._id} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                      <div className="flex flex-wrap items-start gap-4">
+                        {provider.businessLogo?.data && (
+                          <img src={provider.businessLogo.data} alt={`${provider.hospitalName} business logo`} className="h-16 w-16 rounded-lg border border-slate-200 bg-white object-contain p-1" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <h6 className="text-base font-extrabold text-blue-950">{provider.hospitalName}</h6>
+                          <p className="mt-1 text-sm font-semibold text-emerald-800">{provider.serviceCategory}</p>
+                          <p className="mt-2 text-sm leading-6 text-slate-600">{provider.serviceDescription}</p>
+                        </div>
+                      </div>
+                      <dl className="mt-4 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
+                        <div><dt className="inline font-bold text-slate-700">Experience: </dt><dd className="inline">{provider.yearsOfExperience} years</dd></div>
+                        <div><dt className="inline font-bold text-slate-700">Employees: </dt><dd className="inline">{provider.numberOfEmployees}</dd></div>
+                        <div><dt className="inline font-bold text-slate-700">Availability: </dt><dd className="inline">{provider.serviceAvailability}</dd></div>
+                        <div><dt className="inline font-bold text-slate-700">Coverage: </dt><dd className="inline">{provider.serviceCoverageArea}</dd></div>
+                        <div className="sm:col-span-2"><dt className="inline font-bold text-slate-700">Address: </dt><dd className="inline">{provider.businessAddress}, {provider.city}</dd></div>
+                        <div className="sm:col-span-2"><dt className="inline font-bold text-slate-700">Contact: </dt><dd className="inline">{provider.contactPersonName}</dd></div>
+                        <div><dt className="inline font-bold text-slate-700">Mobile: </dt><dd className="inline"><a href={`tel:${provider.mobileNumber}`} className="text-blue-800 underline">{provider.mobileNumber}</a></dd></div>
+                        <div><dt className="inline font-bold text-slate-700">WhatsApp: </dt><dd className="inline">{provider.whatsappNumber}</dd></div>
+                        <div className="sm:col-span-2"><dt className="inline font-bold text-slate-700">Email: </dt><dd className="inline"><a href={`mailto:${provider.email}`} className="break-all text-blue-800 underline">{provider.email}</a></dd></div>
+                      </dl>
+                      {provider.specificServicesOffered && <p className="mt-3 text-sm text-slate-600"><strong className="text-slate-700">Services offered:</strong> {provider.specificServicesOffered}</p>}
+                      {provider.servicePhotos?.length > 0 && (
+                        <div className="mt-4 flex flex-wrap gap-2">
+                          {provider.servicePhotos.map((photo) => (
+                            <img key={photo.filename} src={photo.data} alt={`${provider.hospitalName} service`} className="h-20 w-20 rounded-lg border border-slate-200 bg-white object-cover" />
+                          ))}
+                        </div>
+                      )}
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <a href={`tel:${provider.mobileNumber}`} className="rounded-lg bg-blue-900 px-3 py-2 text-xs font-bold text-white hover:bg-blue-800">Request Service / Contact Provider</a>
+                        <a href={`https://wa.me/${provider.whatsappNumber.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50">WhatsApp</a>
+                        <a href={`mailto:${provider.email}`} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100">Email Provider</a>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : (
+                <p className="mt-2 rounded-lg bg-slate-50 p-3 text-sm text-slate-500">No registered service providers available in your area yet.</p>
+              )}
+            </div>
+          );
+        })}
+      </section>
     </article>
   );
 }
@@ -223,6 +282,9 @@ export default function HospitalPortal() {
   const [requestOpen, setRequestOpen] = useState(false);
   const [requestForm, setRequestForm] = useState({ hospitalName: '', hospitalLocation: '', contactPerson: '', phone: '', requirementDescription: '', requiredDate: localDate(), priority: 'Normal' });
   const [requests, setRequests] = useState([]);
+  const [providerResults, setProviderResults] = useState({});
+  const [providerLoading, setProviderLoading] = useState({});
+  const [providerErrors, setProviderErrors] = useState({});
   const [requestLoading, setRequestLoading] = useState(false);
   const [requestError, setRequestError] = useState('');
   const [requestSubmitting, setRequestSubmitting] = useState(false);
@@ -268,6 +330,30 @@ export default function HospitalPortal() {
     setRequestError('');
     hospitalApi.get('/requests').then(({ data }) => {
       if (active) setRequests(data.requests);
+      if (active && routeView === 'requests' && data.requests.length) {
+        setProviderLoading(Object.fromEntries(data.requests.map(({ _id }) => [_id, true])));
+        Promise.all(data.requests.map(async (request) => {
+          try {
+            const { data: providerData } = await hospitalApi.get(`/requests/${request._id}/providers`);
+            return { id: request._id, providers: providerData.providersByService, error: '' };
+          } catch (error) {
+            return {
+              id: request._id,
+              providers: {},
+              error: error.response?.data?.message || 'Unable to load matching service providers.',
+            };
+          }
+        })).then((results) => {
+          if (!active) return;
+          setProviderResults(Object.fromEntries(results.map(({ id, providers }) => [id, providers])));
+          setProviderErrors(Object.fromEntries(results.map(({ id, error }) => [id, error])));
+          setProviderLoading(Object.fromEntries(results.map(({ id }) => [id, false])));
+        });
+      } else if (active) {
+        setProviderResults({});
+        setProviderErrors({});
+        setProviderLoading({});
+      }
     }).catch((error) => {
       if (active) setRequestError(error.response?.data?.message || 'Unable to load hospital requests.');
     }).finally(() => {
@@ -397,6 +483,9 @@ export default function HospitalPortal() {
         onSignOut={() => {
           setHospital(null);
           setRequests([]);
+          setProviderResults({});
+          setProviderErrors({});
+          setProviderLoading({});
           setProfileForm({ hospitalName: '', phone: '', address: '', contactPerson: '' });
           setRequestForm({ hospitalName: '', hospitalLocation: '', contactPerson: '', phone: '', requirementDescription: '', requiredDate: localDate(), priority: 'Normal' });
           persistSelection([]);
@@ -550,7 +639,15 @@ export default function HospitalPortal() {
           </div>
           {requestLoading ? <p role="status" className="py-12 text-center text-sm text-slate-500">Loading your requests...</p>
             : requestError ? <p role="alert" className="mt-6 rounded-xl bg-red-50 p-4 text-sm text-red-700">{requestError}</p>
-              : visibleRequests.length ? <div className="mt-6 space-y-4">{visibleRequests.map((request) => <RequestCard key={request._id} request={request} />)}</div>
+              : visibleRequests.length ? <div className="mt-6 space-y-4">{visibleRequests.map((request) => (
+                <RequestCard
+                  key={request._id}
+                  request={request}
+                  providerMatches={providerResults[request._id]}
+                  providerLoading={providerLoading[request._id]}
+                  providerError={providerErrors[request._id]}
+                />
+              ))}</div>
                 : <div className="mt-6 rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-14 text-center"><ClipboardList className="mx-auto h-10 w-10 text-slate-300" /><h2 className="mt-3 font-bold text-slate-800">No {isHistory ? 'completed requests' : 'active requests'} yet</h2><p className="mt-1 text-sm text-slate-500">Your hospital service requests will appear here.</p><Link to="/hospital#services" className="mt-4 inline-flex items-center gap-2 font-bold text-blue-800">Browse services <ArrowRight className="h-4 w-4" /></Link></div>}
         </main>
       )}

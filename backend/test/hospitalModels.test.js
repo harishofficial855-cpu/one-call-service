@@ -116,6 +116,7 @@ test('hospital service provider applications are stored separately and validate 
   });
   assert.equal(registration.validateSync(), undefined);
   assert.equal(registration.status, 'Pending');
+  assert.equal(registration.isActive, true);
 
   registration.serviceCategory = 'Ambulance Services';
   assert.match(registration.validateSync().errors.serviceCategory.message, /is not a valid enum value/);

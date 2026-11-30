@@ -49,6 +49,7 @@ const hospitalServiceProviderSchema = new mongoose.Schema({
   documents: { type: [assetSchema], default: [] },
   additionalInformation: { type: String, trim: true, maxlength: 3000, default: '' },
   status: { type: String, enum: HOSPITAL_PROVIDER_STATUSES, default: 'Pending' },
+  isActive: { type: Boolean, default: true },
 }, { timestamps: true });
 
 hospitalServiceProviderSchema.index({ status: 1, createdAt: -1 });

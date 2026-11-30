@@ -1,4 +1,5 @@
 import Hospital from '../models/Hospital.js';
+import HospitalServiceProvider from '../models/HospitalServiceProvider.js';
 import HospitalRequest, {
   HOSPITAL_REQUEST_PRIORITIES,
   HOSPITAL_REQUEST_STATUSES,
@@ -185,6 +186,49 @@ export const createHospitalRequest = asyncHandler(async (req, res) => {
 export const getHospitalRequests = asyncHandler(async (req, res) => {
   const requests = await HospitalRequest.find({ hospitalId: req.user.id }).sort({ createdAt: -1 });
   return res.status(200).json({ success: true, requests });
+});
+
+const SERVICE_CITIES = ['Warangal', 'Hanamkonda'];
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export const getHospitalRequestProviders = asyncHandler(async (req, res) => {
+  const request = await HospitalRequest.findOne({
+    _id: req.params.id,
+    hospitalId: req.user.id,
+  }).lean();
+  if (!request) {
+    return res.status(404).json({ success: false, message: 'Hospital request not found' });
+  }
+
+  const cities = SERVICE_CITIES.filter((city) => (
+    new RegExp(`\\b${escapeRegex(city)}\\b`, 'i').test(request.hospitalLocation)
+  ));
+  const serviceNames = [...new Set(request.services.map(({ serviceName }) => serviceName))];
+  if (!cities.length || !serviceNames.length) {
+    return res.status(200).json({ success: true, providersByService: {} });
+  }
+
+  const registrations = await HospitalServiceProvider.find({
+    serviceCategory: { $in: serviceNames },
+    status: 'Approved',
+    isActive: { $ne: false },
+    $or: cities.map((city) => ({
+      serviceCoverageArea: { $regex: escapeRegex(city), $options: 'i' },
+    })),
+  })
+    .select(
+      'hospitalName contactPersonName mobileNumber whatsappNumber email businessAddress city serviceCategory specificServicesOffered serviceDescription yearsOfExperience numberOfEmployees serviceAvailability serviceCoverageArea businessLogo servicePhotos'
+    )
+    .select('+businessLogo.data +servicePhotos.data')
+    .sort({ createdAt: -1 })
+    .lean();
+
+  const providersByService = Object.fromEntries(serviceNames.map((name) => [name, []]));
+  registrations.forEach((registration) => {
+    providersByService[registration.serviceCategory].push(registration);
+  });
+
+  return res.status(200).json({ success: true, providersByService });
 });
 
 export const getAllHospitalRequests = asyncHandler(async (req, res) => {
