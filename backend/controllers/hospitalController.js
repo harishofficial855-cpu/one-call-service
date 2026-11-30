@@ -190,6 +190,36 @@ export const getHospitalRequests = asyncHandler(async (req, res) => {
 
 const SERVICE_CITIES = ['Warangal', 'Hanamkonda'];
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PROVIDER_FIELDS =
+  'hospitalName contactPersonName mobileNumber whatsappNumber email businessAddress city serviceCategory specificServicesOffered serviceDescription yearsOfExperience numberOfEmployees serviceAvailability serviceCoverageArea businessLogo servicePhotos';
+const PUBLIC_PROVIDER_FIELDS =
+  'hospitalName mobileNumber whatsappNumber businessAddress city serviceCategory serviceDescription serviceAvailability serviceCoverageArea';
+
+export const getHospitalServiceProviders = asyncHandler(async (req, res) => {
+  const serviceCategory = typeof req.query.serviceCategory === 'string'
+    ? req.query.serviceCategory.trim()
+    : '';
+  const city = typeof req.query.city === 'string' ? req.query.city.trim() : '';
+
+  if (!HOSPITAL_SERVICE_NAMES.includes(serviceCategory) || !SERVICE_CITIES.includes(city)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Select a valid hospital service and service location.',
+    });
+  }
+
+  const providers = await HospitalServiceProvider.find({
+    serviceCategory,
+    status: 'Approved',
+    isActive: { $ne: false },
+    serviceCoverageArea: { $regex: `\\b${escapeRegex(city)}\\b`, $options: 'i' },
+  })
+    .select(PUBLIC_PROVIDER_FIELDS)
+    .sort({ createdAt: -1 })
+    .lean();
+
+  return res.status(200).json({ success: true, providers });
+});
 
 export const getHospitalRequestProviders = asyncHandler(async (req, res) => {
   const request = await HospitalRequest.findOne({
@@ -216,9 +246,7 @@ export const getHospitalRequestProviders = asyncHandler(async (req, res) => {
       serviceCoverageArea: { $regex: escapeRegex(city), $options: 'i' },
     })),
   })
-    .select(
-      'hospitalName contactPersonName mobileNumber whatsappNumber email businessAddress city serviceCategory specificServicesOffered serviceDescription yearsOfExperience numberOfEmployees serviceAvailability serviceCoverageArea businessLogo servicePhotos'
-    )
+    .select(PROVIDER_FIELDS)
     .select('+businessLogo.data +servicePhotos.data')
     .sort({ createdAt: -1 })
     .lean();

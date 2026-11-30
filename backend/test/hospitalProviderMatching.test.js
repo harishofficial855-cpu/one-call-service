@@ -66,6 +66,7 @@ test('hospitals can retrieve approved active providers matching their request ca
     assert.deepEqual(providerFilter.$or, [{
       serviceCoverageArea: { $regex: 'Hanamkonda', $options: 'i' },
     }]);
+    assert.ok(selections.some((fields) => fields.includes('mobileNumber whatsappNumber')));
     assert.ok(selections.some((fields) => fields.includes('+businessLogo.data +servicePhotos.data')));
     assert.deepEqual((await response.json()).providersByService, {
       'Medical Oxygen Cylinder Supply': [provider],
@@ -76,5 +77,70 @@ test('hospitals can retrieve approved active providers matching their request ca
     HospitalServiceProvider.find = originalFind;
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
+  }
+});
+
+test('public provider directory filters by exact service and coverage without hospital login', async () => {
+  const originalFind = HospitalServiceProvider.find;
+  const provider = {
+    _id: '507f1f77bcf86cd799439013',
+    hospitalName: 'Registered Oxygen Supply',
+    mobileNumber: '+919000000000',
+    whatsappNumber: '+919000000001',
+    serviceCategory: 'Medical Oxygen Cylinder Supply',
+  };
+  let providerFilter;
+  let selectedFields = '';
+  HospitalServiceProvider.find = (filter) => {
+    providerFilter = filter;
+    return {
+      select(fields) {
+        selectedFields += `${fields} `;
+        return this;
+      },
+      sort() { return this; },
+      lean: async () => [provider],
+    };
+  };
+  const app = express();
+  app.use('/api/hospitals', hospitalRoutes);
+  const server = app.listen(0, '127.0.0.1');
+
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('listening', resolve);
+      server.once('error', reject);
+    });
+    const address = server.address();
+    const query = new URLSearchParams({
+      serviceCategory: 'Medical Oxygen Cylinder Supply',
+      city: 'Hanamkonda',
+    });
+    const response = await fetch(`http://127.0.0.1:${address.port}/api/hospitals/providers?${query}`);
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(providerFilter, {
+      serviceCategory: 'Medical Oxygen Cylinder Supply',
+      status: 'Approved',
+      isActive: { $ne: false },
+      serviceCoverageArea: { $regex: '\\bHanamkonda\\b', $options: 'i' },
+    });
+    assert.match(selectedFields, /mobileNumber whatsappNumber/);
+    assert.match(selectedFields, /serviceCategory serviceDescription serviceAvailability serviceCoverageArea/);
+    assert.doesNotMatch(selectedFields, /email|businessLogo|servicePhotos/);
+    assert.deepEqual((await response.json()).providers, [provider]);
+
+    const invalidCategory = await fetch(
+      `http://127.0.0.1:${address.port}/api/hospitals/providers?serviceCategory=Not%20a%20service&city=Hanamkonda`
+    );
+    assert.equal(invalidCategory.status, 400);
+
+    const disabledRequestSubmission = await fetch(`http://127.0.0.1:${address.port}/api/hospitals/requests`, {
+      method: 'POST',
+    });
+    assert.equal(disabledRequestSubmission.status, 404);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    HospitalServiceProvider.find = originalFind;
   }
 });

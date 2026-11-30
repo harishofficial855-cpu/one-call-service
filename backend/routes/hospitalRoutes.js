@@ -1,10 +1,10 @@
 import express from 'express';
 import {
-  createHospitalRequest,
   getAllHospitalRequests,
   getHospitalProfile,
   getHospitalRequestProviders,
   getHospitalRequests,
+  getHospitalServiceProviders,
   loginHospital,
   registerHospital,
   updateHospitalProfile,
@@ -20,7 +20,7 @@ router.post('/register', registerHospital);
 router.post('/login', loginHospital);
 router.get('/me', ...hospitalAuth, getHospitalProfile);
 router.put('/profile', ...hospitalAuth, updateHospitalProfile);
-router.post('/requests', ...hospitalAuth, createHospitalRequest);
+router.get('/providers', getHospitalServiceProviders);
 router.get('/requests', ...hospitalAuth, getHospitalRequests);
 router.get('/requests/:id/providers', ...hospitalAuth, getHospitalRequestProviders);
 router.get('/admin/requests', ...adminAuth, getAllHospitalRequests);

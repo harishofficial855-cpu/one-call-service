@@ -82,7 +82,7 @@ function AppLayout({ user }) {
             <Route path="/hospital/login" element={<HospitalAuth />} />
             <Route path="/hospital/register" element={<HospitalAuth />} />
             <Route path="/hospital/provider-register" element={<HospitalServiceProviderRegistration />} />
-            <Route path="/hospital/requests" element={<HospitalProtectedRoute><HospitalPortal /></HospitalProtectedRoute>} />
+            <Route path="/hospital/requests" element={<Navigate to="/hospital" replace />} />
             <Route path="/hospital/profile" element={<HospitalProtectedRoute><HospitalPortal /></HospitalProtectedRoute>} />
 
             {/* Auth */}

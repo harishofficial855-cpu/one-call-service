@@ -86,7 +86,7 @@ export default function HospitalAuth() {
               {registering ? 'Hospital account registration' : 'Hospital sign in'}
             </h2>
             <p className="mt-2 text-sm leading-6 text-slate-500">
-              {registering ? 'Create a private account to submit and track hospital service requests.' : 'Access your hospital profile and request history.'}
+              {registering ? 'Create an account to manage your hospital profile.' : 'Access your hospital profile.'}
             </p>
 
             {error && <p role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
@@ -147,7 +147,7 @@ export default function HospitalAuth() {
             </form>
 
             <p className="mt-6 text-center text-sm text-slate-600">
-              {registering ? 'Already registered?' : 'Need a hospital request account?'}{' '}
+              {registering ? 'Already registered?' : 'Need a hospital account?'}{' '}
               <Link to={registering ? '/hospital/login' : '/hospital/register'} className="font-bold text-blue-800 hover:text-blue-950">
                 {registering ? 'Sign in' : 'Create an account'}
               </Link>

@@ -209,7 +209,7 @@ export default function HospitalServiceProviderRegistration() {
                   <textarea name="additionalInformation" value={form.additionalInformation} onChange={update} maxLength={3000} rows={3} className="input-field mt-1.5" />
                 </label>
               </div>
-              <p className="mt-5 text-xs leading-5 text-slate-500">Combined upload size is limited to 6 MB. Submitting creates a provider application for admin review; it does not change your hospital request account.</p>
+              <p className="mt-5 text-xs leading-5 text-slate-500">Combined upload size is limited to 6 MB. Approved registrations appear in the hospital directory with direct contact options.</p>
               <button type="submit" disabled={submitting} className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-blue-900 px-5 py-3.5 text-sm font-extrabold text-white shadow-md transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto">
                 {submitting ? 'Submitting registration...' : 'Submit Hospital Service Registration'}
                 {!submitting && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
