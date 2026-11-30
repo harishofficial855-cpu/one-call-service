@@ -14,6 +14,7 @@ import offerRoutes from './routes/offerRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import complaintRoutes from './routes/complaintRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
+import { ensureConfiguredServiceLocations } from './services/locationBootstrap.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import trackingRoutes from './routes/trackingRoutes.js';
 import hospitalRoutes from './routes/hospitalRoutes.js';
@@ -86,11 +87,12 @@ app.use(errorMiddleware);
 const PORT = process.env.PORT || 5000;
 
 connectDB()
-  .then(() => {
+  .then(async () => {
+    await ensureConfiguredServiceLocations();
     app.listen(PORT, () => console.log(`✓ Server running on port ${PORT}`));
   })
   .catch((err) => {
-    console.error('✗ MongoDB failed:', err.message);
+    console.error('✗ Backend startup failed:', err.message);
     process.exit(1);
   });
 
