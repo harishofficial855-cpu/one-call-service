@@ -3,12 +3,49 @@ const GA_MEASUREMENT_ID = import.meta.env.VITE_GA_MEASUREMENT_ID || 'G-14LNS6HBQ
 
 let analyticsInitialized = false;
 let lastPageView = { path: '', at: 0 };
+let inMemorySessionId = '';
 
-const createEventId = () =>
-  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
+const createEventId = () => {
+  const cryptoApi = typeof window === 'undefined' ? undefined : window.crypto;
+  if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();
+  if (cryptoApi?.getRandomValues) {
+    const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
     const random = Math.floor(Math.random() * 16);
     return (character === 'x' ? random : (random & 0x3) | 0x8).toString(16);
   });
+};
+
+const getSessionId = () => {
+  if (typeof window === 'undefined') return undefined;
+  try {
+    const key = 'one-call-session-id';
+    const sessionId = window.sessionStorage.getItem(key);
+    if (sessionId) return sessionId;
+    inMemorySessionId = window.crypto?.randomUUID?.() || createEventId();
+    window.sessionStorage.setItem(key, inMemorySessionId);
+    return inMemorySessionId;
+  } catch {
+    if (!inMemorySessionId) inMemorySessionId = window.crypto?.randomUUID?.() || createEventId();
+    return inMemorySessionId;
+  }
+};
+
+const getAvailableLocation = () => {
+  try {
+    const user = JSON.parse(window.localStorage.getItem('user') || 'null');
+    const stored = JSON.parse(window.localStorage.getItem('selectedLocation') || 'null');
+    const address = user?.address || stored;
+    return [address?.area, address?.city].filter(Boolean).join(', ').slice(0, 200);
+  } catch {
+    return '';
+  }
+};
 
 const initializeAnalytics = () => {
   if (analyticsInitialized || !GA_MEASUREMENT_ID || typeof window === 'undefined') return;
@@ -71,6 +108,7 @@ export const trackPageView = (pagePath) => {
 };
 
 export const trackProviderClick = (providerId, action) => {
+  if (typeof window === 'undefined') return;
   sendGoogleEvent('provider_contact_click', { provider_id: providerId, action });
   sendStoredEvent({
     eventId: createEventId(),
@@ -78,5 +116,7 @@ export const trackProviderClick = (providerId, action) => {
     providerId,
     action,
     pagePath: window.location.pathname.slice(0, 200) || '/',
+    sessionId: getSessionId(),
+    location: getAvailableLocation(),
   });
 };
