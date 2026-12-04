@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Mail, Phone, MapPin, User } from 'lucide-react';
+import FounderImage from '../components/FounderImage';
 
 export default function Contact() {
   const [formData, setFormData] = useState({ name: '', phone: '', email: '', subject: '', message: '' });
@@ -40,13 +41,9 @@ export default function Contact() {
                 <span>Our Founder</span>
               </h3>
               <div className="flex items-center space-x-4">
-                <img
-                  src="https://1drv.ms/i/c/250f6a28e9ace4e2/IQCQulF9oh8ZSYysgUXk9CAIAZV42NDPY2u9Pk-em-BaQ2Y?e=7CqMkU"
+                <FounderImage
                   alt="Golanakonda Harish"
-                  className="w-16 h-16 rounded-full object-cover border-2 border-amber-400 flex-shrink-0"
-                  onError={(e) => {
-                    e.target.src = 'https://ui-avatars.com/api/?name=Golanakonda+Harish&background=f59e0b&color=fff&size=64';
-                  }}
+                  className="aspect-square h-16 w-16 flex-shrink-0 rounded-full border-2 border-amber-400 object-cover"
                 />
                 <div>
                   <p className="text-white font-bold">Golanakonda Harish</p>
