@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, HeartHandshake, Search, UserCircle, Wrench } from 'lucide-react';
-
-const FOUNDER_IMG = 'https://1drv.ms/i/c/250f6a28e9ace4e2/IQCQulF9oh8ZSYysgUXk9CAIAZV42NDPY2u9Pk-em-BaQ2Y?e=RKHlpG';
+import FounderImage from '../components/FounderImage';
 
 const values = [
   {
@@ -23,8 +22,6 @@ const values = [
 ];
 
 export default function About() {
-  const [founderImageFailed, setFounderImageFailed] = useState(false);
-
   return (
     <div className="min-h-screen bg-slate-50">
       <section className="bg-gradient-to-br from-blue-950 via-blue-900 to-blue-800 py-14 text-white sm:py-20">
@@ -93,18 +90,10 @@ export default function About() {
         <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
           <div className="grid lg:grid-cols-[0.85fr_1.15fr]">
             <div className="relative flex min-h-72 items-center justify-center overflow-hidden bg-gradient-to-br from-blue-100 via-blue-50 to-slate-100 p-8">
-              {!founderImageFailed ? (
-                <img
-                  src={FOUNDER_IMG}
-                  alt="Golanakonda Harish, Founder and CEO of One Call Service"
-                  onError={() => setFounderImageFailed(true)}
-                  className="h-56 w-56 rounded-3xl border-4 border-white object-cover shadow-xl sm:h-64 sm:w-64"
-                />
-              ) : (
-                <div className="flex h-56 w-56 items-center justify-center rounded-3xl border-4 border-white bg-blue-700 text-5xl font-extrabold text-white shadow-xl sm:h-64 sm:w-64" aria-label="Founder image unavailable">
-                  GH
-                </div>
-              )}
+              <FounderImage
+                alt="Golanakonda Harish, Founder and CEO of One Call Service"
+                className="aspect-square h-56 w-56 rounded-3xl border-4 border-white object-cover shadow-xl sm:h-64 sm:w-64"
+              />
             </div>
             <div className="flex flex-col justify-center p-6 sm:p-10">
               <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-700">Founder &amp; CEO</p>
