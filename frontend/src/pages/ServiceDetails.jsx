@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import api from '../services/api';
 import { ArrowLeft, BadgeCheck, Clock3, MapPin, Star, UserCircle, Wrench } from 'lucide-react';
 import { trackProviderClick } from '../services/tracking';
 import ProviderContactButtons from '../components/ProviderContactButtons';
+import { updatePageMetadata } from '../seo/PageMetadata';
 
 export default function ServiceDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const [service, setService] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -43,6 +45,18 @@ export default function ServiceDetails() {
     return () => { active = false; };
   }, [id]);
 
+  useEffect(() => {
+    if (!service) return;
+    const title = `${service.name} | ${service.category} | One Call Service`;
+    const description = service.description || `Review details for ${service.name} on One Call Service.`;
+    updatePageMetadata({
+      title,
+      description,
+      keywords: `${service.name}, ${service.category}, One Call Service`,
+      path: location.pathname,
+    });
+  }, [service, location.pathname]);
+
   if (loading) {
     return <div className="container-custom py-16 text-center text-slate-600">Loading service details...</div>;
   }
@@ -55,7 +69,6 @@ export default function ServiceDetails() {
       </div>
     );
   }
-
 
   return (
     <div className="min-h-screen bg-slate-50 py-8 sm:py-12">

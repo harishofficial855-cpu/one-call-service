@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
+import { SERVICE_CATEGORIES } from './Service.js';
 
-export const PROVIDER_SERVICE_CATEGORIES = [
+export const PROVIDER_SERVICE_CATEGORIES = [...new Set([
   'Plumber',
   'House Cleaning',
   'Water Tank Cleaning',
@@ -11,7 +12,8 @@ export const PROVIDER_SERVICE_CATEGORIES = [
   'Haircut',
   'Mutton Cutter',
   "Women's Haircut",
-];
+  ...SERVICE_CATEGORIES,
+])];
 
 const providerSchema = new mongoose.Schema(
   {
@@ -26,6 +28,7 @@ const providerSchema = new mongoose.Schema(
       required: true,
     },
     experience: String,
+    description: { type: String, trim: true, maxlength: 2000, default: '' },
     specialization: [String],
     location: {
       type: String,

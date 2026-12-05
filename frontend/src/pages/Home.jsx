@@ -10,6 +10,7 @@ import api from '../services/api';
 import ServiceCardMenu from '../components/ServiceCardMenu';
 import EditServiceModal from '../components/EditServiceModal';
 import Toast from '../components/Toast';
+import { SERVICE_AREAS } from '../seo/servicePages';
 
 const CATEGORY_ICONS = [
   [/haircut/i, Scissors],
@@ -285,10 +286,29 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="bg-white py-12 sm:py-16">
+        <div className="container-custom">
+          <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-700">Browse by location</p>
+          <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900">Local service pages</h2>
+          <p className="mt-2 max-w-2xl text-slate-600">Explore current listings for these service categories in Warangal and Hanamkonda.</p>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {SERVICE_AREAS.map((area) => (
+              <Link
+                key={area.slug}
+                to={area.path}
+                className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm font-bold text-slate-800 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800"
+              >
+                {area.name} in {area.city}
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section className="container-custom py-14 sm:py-20">
         <div className="rounded-3xl bg-gradient-to-br from-blue-950 via-blue-800 to-blue-700 px-6 py-10 text-white sm:px-10 sm:py-12">
           <div className="max-w-3xl">
-            <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-200">One Call Service</p>
+            <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-200">One Call. Every Service.</p>
             <h2 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">A simpler way to find the help you need.</h2>
             <p className="mt-4 max-w-2xl leading-7 text-blue-100">Explore current listings, review the service details, and book directly through One Call Service.</p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">

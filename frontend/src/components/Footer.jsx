@@ -17,7 +17,7 @@ export default function Footer() {
 
   return (
     <footer className="border-t border-slate-200 bg-white">
-      <div className="container-custom py-12 sm:py-14">
+      <div className="container-custom pt-12 sm:pt-14">
         <div className="grid grid-cols-1 gap-9 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <Link to="/" className="mb-4 inline-flex items-center gap-3">
@@ -73,15 +73,17 @@ export default function Footer() {
               </li>
               <li className="flex items-start gap-3 text-slate-600">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
-                <span>Warangal, Telangana, India</span>
+                <span>Warangal &amp; Hanamkonda, Telangana, India<br />Services Available Across All Areas</span>
               </li>
             </ul>
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-slate-200 pt-6 text-center sm:flex-row sm:text-left">
-          <p className="text-xs text-slate-400">© {new Date().getFullYear()} One Call Service. All rights reserved.</p>
-          <Link to="/contact" className="text-xs font-medium text-slate-400 transition-colors hover:text-blue-700">Contact us</Link>
+      </div>
+      <div className="bg-[#14532D] text-white">
+        <div className="container-custom flex flex-col items-center justify-between gap-3 border-t border-white/20 py-4 text-center sm:flex-row sm:py-5 sm:text-left">
+          <p className="text-xs text-white">© 2026 One Call Service. All rights reserved.</p>
+          <Link to="/contact" className="text-xs font-medium text-white underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Contact us</Link>
         </div>
       </div>
     </footer>

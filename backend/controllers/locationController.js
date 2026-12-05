@@ -1,15 +1,39 @@
 import Location from '../models/Location.js';
 import User from '../models/User.js';
+import mongoose from 'mongoose';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
 const EARTH_RADIUS_KM = 6371;
+const MAX_SERVICE_DISTANCE_KM = 25;
+
+const parseCoordinates = (latitude, longitude) => {
+  if (
+    latitude === undefined || latitude === null || latitude === '' ||
+    longitude === undefined || longitude === null || longitude === ''
+  ) {
+    return null;
+  }
+  const parsedLatitude = Number(latitude);
+  const parsedLongitude = Number(longitude);
+  if (
+    !Number.isFinite(parsedLatitude) || parsedLatitude < -90 || parsedLatitude > 90 ||
+    !Number.isFinite(parsedLongitude) || parsedLongitude < -180 || parsedLongitude > 180
+  ) {
+    return null;
+  }
+  return { latitude: parsedLatitude, longitude: parsedLongitude };
+};
+
+const hasCoordinateInput = (latitude, longitude) =>
+  latitude !== undefined || longitude !== undefined;
 
 const getLocationCoordinates = (location) => {
-  const longitude = location?.coordinates?.coordinates?.[0] ?? location?.longitude;
-  const latitude = location?.coordinates?.coordinates?.[1] ?? location?.latitude;
-  return Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude))
-    ? { latitude: Number(latitude), longitude: Number(longitude) }
-    : null;
+  const geoCoordinates = location?.coordinates?.coordinates;
+  if (Array.isArray(geoCoordinates) && geoCoordinates.length >= 2) {
+    const coordinates = parseCoordinates(geoCoordinates[1], geoCoordinates[0]);
+    if (coordinates) return coordinates;
+  }
+  return parseCoordinates(location?.latitude, location?.longitude);
 };
 
 const distanceKm = (latitudeA, longitudeA, latitudeB, longitudeB) => {
@@ -29,6 +53,9 @@ const serializeLocation = (location, latitude, longitude) => {
   return {
     id: location._id,
     name: location.name,
+    area: location.area || location.locality || location.name,
+    locality: location.locality || location.area || location.name,
+    address: location.address,
     city: location.city,
     state: location.state,
     pincode: location.pincode,
@@ -49,6 +76,9 @@ export const getAllLocations = asyncHandler(async (req, res) => {
     const searchPattern = new RegExp(escapedSearch, 'i');
     filter.$or = [
       { name: searchPattern },
+      { area: searchPattern },
+      { locality: searchPattern },
+      { address: searchPattern },
       { city: searchPattern },
       { state: searchPattern },
       { pincode: searchPattern },
@@ -66,6 +96,9 @@ export const getAllLocations = asyncHandler(async (req, res) => {
 export const getLocationById = asyncHandler(async (req, res) => {
   const { id } = req.params;
 
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({ success: false, message: 'Invalid location ID' });
+  }
   const location = await Location.findById(id);
 
   if (!location) {
@@ -93,6 +126,9 @@ export const searchLocations = asyncHandler(async (req, res) => {
     isActive: true,
     $or: [
       { name: searchPattern },
+      { area: searchPattern },
+      { locality: searchPattern },
+      { address: searchPattern },
       { city: searchPattern },
       { state: searchPattern },
       { pincode: searchPattern },
@@ -107,11 +143,11 @@ export const searchLocations = asyncHandler(async (req, res) => {
 });
 
 export const resolveLocation = asyncHandler(async (req, res) => {
-  const latitude = Number(req.query.latitude ?? req.query.lat);
-  const longitude = Number(req.query.longitude ?? req.query.lng);
-
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-      latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+  const coordinates = parseCoordinates(
+    req.query.latitude ?? req.query.lat,
+    req.query.longitude ?? req.query.lng
+  );
+  if (!coordinates) {
     return res.status(400).json({
       success: false,
       message: 'Valid latitude and longitude are required',
@@ -123,9 +159,14 @@ export const resolveLocation = asyncHandler(async (req, res) => {
   let nearestDistance = Infinity;
 
   for (const location of locations) {
-    const coordinates = getLocationCoordinates(location);
-    if (!coordinates) continue;
-    const distance = distanceKm(latitude, longitude, coordinates.latitude, coordinates.longitude);
+    const locationCoordinates = getLocationCoordinates(location);
+    if (!locationCoordinates) continue;
+    const distance = distanceKm(
+      coordinates.latitude,
+      coordinates.longitude,
+      locationCoordinates.latitude,
+      locationCoordinates.longitude
+    );
     if (distance < nearestDistance) {
       nearest = location;
       nearestDistance = distance;
@@ -135,22 +176,41 @@ export const resolveLocation = asyncHandler(async (req, res) => {
   if (!nearest) {
     return res.status(404).json({
       success: false,
-      message: 'No configured service location is available',
+      message: 'Service areas are temporarily unavailable. Please search for an area or try again later.',
+    });
+  }
+
+  if (nearestDistance > MAX_SERVICE_DISTANCE_KM) {
+    return res.status(404).json({
+      success: false,
+      message: 'Your current location is outside our service areas. Please search for a supported area.',
     });
   }
 
   res.status(200).json({
     success: true,
-    location: serializeLocation(nearest, latitude, longitude),
+    location: serializeLocation(nearest, coordinates.latitude, coordinates.longitude),
+    coordinates,
+    address: {
+      area: nearest.area || nearest.locality || nearest.name,
+      city: nearest.city,
+      state: nearest.state,
+      pincode: nearest.pincode,
+      latitude: coordinates.latitude,
+      longitude: coordinates.longitude,
+      locationId: String(nearest._id),
+    },
   });
 });
 
 export const nearbyLocations = asyncHandler(async (req, res) => {
-  const latitude = Number(req.query.latitude ?? req.query.lat);
-  const longitude = Number(req.query.longitude ?? req.query.lng);
+  const coordinates = parseCoordinates(
+    req.query.latitude ?? req.query.lat,
+    req.query.longitude ?? req.query.lng
+  );
   const radiusKm = Math.min(Math.max(Number(req.query.radiusKm) || 25, 1), 100);
 
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+  if (!coordinates) {
     return res.status(400).json({
       success: false,
       message: 'Valid latitude and longitude are required',
@@ -159,7 +219,10 @@ export const nearbyLocations = asyncHandler(async (req, res) => {
 
   const locations = await Location.find({ isActive: true });
   const nearby = locations
-    .map((location) => ({ location, data: serializeLocation(location, latitude, longitude) }))
+    .map((location) => ({
+      location,
+      data: serializeLocation(location, coordinates.latitude, coordinates.longitude),
+    }))
     .filter(({ data }) => data.distanceKm !== undefined && data.distanceKm <= radiusKm)
     .sort((a, b) => a.data.distanceKm - b.data.distanceKm)
     .map(({ data }) => data);
@@ -174,32 +237,51 @@ export const nearbyLocations = asyncHandler(async (req, res) => {
 
 export const selectLocation = asyncHandler(async (req, res) => {
   const { locationId, latitude, longitude, name, city, state, pincode, area } = req.body || {};
+  const coordinatesWereProvided = hasCoordinateInput(latitude, longitude);
+  const coordinates = coordinatesWereProvided ? parseCoordinates(latitude, longitude) : null;
+  if (coordinatesWereProvided && !coordinates) {
+    return res.status(400).json({
+      success: false,
+      message: 'Valid latitude and longitude are required',
+    });
+  }
+
   let location = null;
 
   if (locationId) {
+    if (!mongoose.isObjectIdOrHexString(locationId)) {
+      return res.status(400).json({ success: false, message: 'Invalid location ID' });
+    }
     location = await Location.findOne({ _id: locationId, isActive: true });
     if (!location) {
       return res.status(404).json({ success: false, message: 'Location not found' });
     }
-  } else if (Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude))) {
-    const resolved = await resolveLocationForCoordinates(Number(latitude), Number(longitude));
+  } else if (coordinates) {
+    const resolved = await resolveLocationForCoordinates(coordinates.latitude, coordinates.longitude);
     location = resolved;
+    if (!location) {
+      return res.status(404).json({
+        success: false,
+        message: 'No configured service location is available',
+      });
+    }
   }
 
-  if (!location && (!name || !city)) {
+  if (!location && (
+    typeof name !== 'string' || !name.trim() ||
+    typeof city !== 'string' || !city.trim()
+  )) {
     return res.status(400).json({
       success: false,
       message: 'Choose a location or provide name and city',
     });
   }
 
-  const selectedCoordinates = location
-    ? getLocationCoordinates(location)
-    : { latitude: Number(latitude), longitude: Number(longitude) };
+  const selectedCoordinates = coordinates || (location ? getLocationCoordinates(location) : null);
 
   const address = {
-    area: location?.name || area || '',
-    city: location?.city || city || '',
+    area: location?.area || location?.locality || location?.name || area || '',
+    city: location?.city || (typeof city === 'string' ? city.trim() : ''),
     state: state || location?.state || '',
     pincode: location?.pincode || pincode || '',
     latitude: selectedCoordinates?.latitude,
@@ -238,7 +320,7 @@ const resolveLocationForCoordinates = async (latitude, longitude) => {
 };
 
 export const createLocation = asyncHandler(async (req, res) => {
-  const { name, city, state, pincode, latitude, longitude } = req.body;
+  const { name, area, locality, address, city, state, pincode, latitude, longitude } = req.body;
 
   if (!name || !city) {
     return res.status(400).json({
@@ -247,17 +329,28 @@ export const createLocation = asyncHandler(async (req, res) => {
     });
   }
 
+  const coordinatesWereProvided = hasCoordinateInput(latitude, longitude);
+  const coordinates = coordinatesWereProvided ? parseCoordinates(latitude, longitude) : null;
+  if (coordinatesWereProvided && !coordinates) {
+    return res.status(400).json({
+      success: false,
+      message: 'Valid latitude and longitude are required',
+    });
+  }
+
   const location = new Location({
     name,
+    area,
+    locality,
+    address,
     city,
     state,
     pincode,
-    latitude,
-    longitude,
-    coordinates:
-      Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude))
-        ? { type: 'Point', coordinates: [Number(longitude), Number(latitude)] }
-        : undefined,
+    latitude: coordinates?.latitude,
+    longitude: coordinates?.longitude,
+    coordinates: coordinates
+      ? { type: 'Point', coordinates: [coordinates.longitude, coordinates.latitude] }
+      : undefined,
   });
 
   await location.save();
@@ -271,19 +364,36 @@ export const createLocation = asyncHandler(async (req, res) => {
 
 export const updateLocation = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const { name, city, state, pincode, latitude, longitude, isActive } = req.body;
+  const { name, area, locality, address, city, state, pincode, latitude, longitude, isActive } = req.body;
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({ success: false, message: 'Invalid location ID' });
+  }
+
+  const coordinatesWereProvided = hasCoordinateInput(latitude, longitude);
+  const coordinates = coordinatesWereProvided ? parseCoordinates(latitude, longitude) : null;
+  if (coordinatesWereProvided && !coordinates) {
+    return res.status(400).json({
+      success: false,
+      message: 'Valid latitude and longitude are required',
+    });
+  }
 
   const location = await Location.findByIdAndUpdate(
     id,
     {
       name,
+      area,
+      locality,
+      address,
       city,
       state,
       pincode,
-      latitude,
-      longitude,
-      ...(Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude))
-        ? { coordinates: { type: 'Point', coordinates: [Number(longitude), Number(latitude)] } }
+      ...(coordinates
+        ? {
+          latitude: coordinates.latitude,
+          longitude: coordinates.longitude,
+          coordinates: { type: 'Point', coordinates: [coordinates.longitude, coordinates.latitude] },
+        }
         : {}),
       isActive,
       updatedAt: Date.now(),
@@ -308,6 +418,9 @@ export const updateLocation = asyncHandler(async (req, res) => {
 export const deleteLocation = asyncHandler(async (req, res) => {
   const { id } = req.params;
 
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({ success: false, message: 'Invalid location ID' });
+  }
   const location = await Location.findByIdAndDelete(id);
 
   if (!location) {

@@ -19,6 +19,11 @@ export const errorMiddleware = (err, req, res, next) => {
       .join(', ');
   }
 
+  if (err.name === 'CastError') {
+    status = 400;
+    message = 'Invalid value provided';
+  }
+
   // JWT errors
   if (err.name === 'JsonWebTokenError') {
     status = 401;
@@ -33,7 +38,9 @@ export const errorMiddleware = (err, req, res, next) => {
   res.status(status).json({
     success: false,
     message,
-    error: process.env.NODE_ENV === 'development' ? err : {},
+    error: err.name === 'CastError'
+      ? {}
+      : process.env.NODE_ENV === 'development' ? err : {},
   });
 };
 

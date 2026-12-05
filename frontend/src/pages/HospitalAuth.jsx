@@ -11,7 +11,19 @@ const INITIAL_FORM = {
   address: '',
   contactPerson: '',
   password: '',
+  requiredServices: [],
+  description: '',
 };
+const REQUIRED_SERVICES = [
+  'Medical Oxygen Supply',
+  'Nurse Services',
+  'Physiotherapy',
+  'Plumber',
+  'Electrical Services',
+  'Medical Equipment Repair',
+  'Water Tank Cleaning',
+  'Other Hospital Requirements',
+];
 
 export default function HospitalAuth() {
   const location = useLocation();
@@ -25,9 +37,22 @@ export default function HospitalAuth() {
     setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
   };
 
+  const toggleRequiredService = (service) => {
+    setForm((current) => ({
+      ...current,
+      requiredServices: current.requiredServices.includes(service)
+        ? current.requiredServices.filter((item) => item !== service)
+        : [...current.requiredServices, service],
+    }));
+  };
+
   const submit = async (event) => {
     event.preventDefault();
     setError('');
+    if (registering && form.requiredServices.length === 0) {
+      setError('Select at least one hospital service requirement.');
+      return;
+    }
     setLoading(true);
     try {
       const { data } = await hospitalApi.post(
@@ -114,6 +139,21 @@ export default function HospitalAuth() {
                       <UserCircle className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-slate-400" aria-hidden="true" />
                       <input name="contactPerson" value={form.contactPerson} onChange={update} required maxLength={120} autoComplete="name" className="input-field pl-10" placeholder="Name of primary contact" />
                     </span>
+                  </label>
+                  <fieldset>
+                    <legend className="mb-2 text-sm font-semibold text-slate-700">Required Services</legend>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {REQUIRED_SERVICES.map((service) => (
+                        <label key={service} className="flex items-center gap-2 rounded-lg border border-slate-200 p-2 text-sm text-slate-700">
+                          <input type="checkbox" checked={form.requiredServices.includes(service)} onChange={() => toggleRequiredService(service)} />
+                          {service}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <label className="block text-sm font-semibold text-slate-700">
+                    Description
+                    <textarea name="description" value={form.description} onChange={update} rows={3} maxLength={2000} className="input-field mt-1.5" placeholder="Describe your hospital service requirements" />
                   </label>
                 </>
               )}

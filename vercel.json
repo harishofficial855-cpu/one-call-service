@@ -1,8 +1,12 @@
 {
   "installCommand": "npm ci",
   "buildCommand": "npm run build",
-  "outputDirectory": "dist",
+  "outputDirectory": "frontend/dist",
   "rewrites": [
+    {
+      "source": "/local-services/:slug",
+      "destination": "/local-services/:slug/index.html"
+    },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

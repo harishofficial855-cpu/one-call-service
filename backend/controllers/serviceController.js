@@ -1,4 +1,5 @@
 import Service, { SERVICE_CATEGORIES } from '../models/Service.js';
+import User from '../models/User.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
 export const getAllServices = asyncHandler(async (req, res) => {
@@ -48,6 +49,15 @@ export const createService = asyncHandler(async (req, res) => {
   // Validation
   if (!name || !category) {
     return res.status(400).json({ success: false, message: 'Name and category are required' });
+  }
+  if (!['provider', 'admin'].includes(req.user?.role)) {
+    return res.status(403).json({ success: false, message: 'Only service providers and admins can create service listings' });
+  }
+  if (req.user.role === 'provider') {
+    const user = await User.findById(req.user.id).select('approvalStatus isActive');
+    if (!user || !user.isActive || user.approvalStatus !== 'Approved') {
+      return res.status(403).json({ success: false, message: 'Provider account must be approved before publishing services' });
+    }
   }
   if (!SERVICE_CATEGORIES.includes(category)) {
     return res.status(400).json({ success: false, message: 'Invalid service category' });

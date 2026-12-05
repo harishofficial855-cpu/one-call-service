@@ -31,11 +31,24 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (error.response?.status === 401 && safeStorage.getItem('token')) {
+      let role = 'customer';
+      try {
+        role = JSON.parse(safeStorage.getItem('user') || 'null')?.role || role;
+      } catch {
+        role = 'customer';
+      }
       safeStorage.removeItem('token');
       safeStorage.removeItem('user');
       if (typeof window !== 'undefined') {
-        window.location.href = window.location.pathname.startsWith('/admin') ? '/admin' : '/login';
+        const loginPath = role === 'admin'
+          ? '/admin'
+          : role === 'provider'
+            ? '/provider/login'
+            : role === 'doctor'
+              ? '/doctor/login'
+              : '/customer/login';
+        window.location.href = loginPath;
       }
     }
     return Promise.reject(error);

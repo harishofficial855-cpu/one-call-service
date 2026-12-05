@@ -1,4 +1,6 @@
-import Hospital from '../models/Hospital.js';
+import Hospital, { HOSPITAL_REQUIREMENT_OPTIONS } from '../models/Hospital.js';
+import Doctor from '../models/Doctor.js';
+import User from '../models/User.js';
 import HospitalServiceProvider from '../models/HospitalServiceProvider.js';
 import HospitalRequest, {
   HOSPITAL_REQUEST_PRIORITIES,
@@ -15,6 +17,11 @@ const hospitalProfile = (hospital) => ({
   phone: hospital.phone,
   address: hospital.address,
   contactPerson: hospital.contactPerson,
+  requiredServices: hospital.requiredServices || [],
+  description: hospital.description || '',
+  approvalStatus: hospital.approvalStatus,
+  rejectionReason: hospital.rejectionReason || '',
+  isActive: hospital.isActive,
 });
 
 const createToken = (hospital) => signJwtToken({
@@ -24,7 +31,10 @@ const createToken = (hospital) => signJwtToken({
 });
 
 export const registerHospital = asyncHandler(async (req, res) => {
-  const { hospitalName, email, password, phone, address, contactPerson } = req.body || {};
+  const {
+    hospitalName, email, password, phone, address, contactPerson,
+    requiredServices = [], description = '',
+  } = req.body || {};
   if (![hospitalName, email, password, phone, address, contactPerson].every(
     (value) => typeof value === 'string' && value.trim()
   )) {
@@ -33,19 +43,49 @@ export const registerHospital = asyncHandler(async (req, res) => {
   if (password.length < 8 || password.length > 128) {
     return res.status(400).json({ success: false, message: 'Password must be 8 to 128 characters' });
   }
+  if (
+    !Array.isArray(requiredServices) ||
+    requiredServices.some((service) => !HOSPITAL_REQUIREMENT_OPTIONS.includes(service)) ||
+    new Set(requiredServices).size !== requiredServices.length ||
+    typeof description !== 'string' ||
+    description.length > 2000
+  ) {
+    return res.status(400).json({ success: false, message: 'Provide valid hospital services and description' });
+  }
+  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedPhone = phone.trim();
+  const [userEmail, doctorEmail, userPhone, doctorPhone] = await Promise.all([
+    User.exists({ email: normalizedEmail }),
+    Doctor.exists({ email: normalizedEmail }),
+    User.exists({ phone: normalizedPhone }),
+    Doctor.exists({ phone: normalizedPhone }),
+  ]);
+  if (userEmail || doctorEmail) return res.status(409).json({ success: false, message: 'Email is already registered' });
+  if (userPhone || doctorPhone) return res.status(409).json({ success: false, message: 'Phone number is already registered' });
 
-  const hospital = await Hospital.create({
-    hospitalName: hospitalName.trim(),
-    email: email.trim().toLowerCase(),
-    password,
-    phone: phone.trim(),
-    address: address.trim(),
-    contactPerson: contactPerson.trim(),
-  });
+  let hospital;
+  try {
+    hospital = await Hospital.create({
+      hospitalName: hospitalName.trim(),
+      email: normalizedEmail,
+      password,
+      phone: phone.trim(),
+      address: address.trim(),
+      contactPerson: contactPerson.trim(),
+      requiredServices,
+      description: description.trim(),
+      approvalStatus: 'Pending',
+    });
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: 'Hospital email is already registered' });
+    }
+    throw error;
+  }
 
   return res.status(201).json({
     success: true,
-    message: 'Hospital account created successfully',
+    message: 'Hospital registration submitted for admin approval',
     token: createToken(hospital),
     hospital: hospitalProfile(hospital),
   });
@@ -60,6 +100,9 @@ export const loginHospital = asyncHandler(async (req, res) => {
   const hospital = await Hospital.findOne({ email: email.trim().toLowerCase() }).select('+password');
   if (!hospital || !(await hospital.matchPassword(password))) {
     return res.status(401).json({ success: false, message: 'Invalid hospital email or password' });
+  }
+  if (!hospital.isActive) {
+    return res.status(403).json({ success: false, message: 'Hospital account is suspended' });
   }
 
   return res.status(200).json({
@@ -94,6 +137,7 @@ export const updateHospitalProfile = asyncHandler(async (req, res) => {
     new: true,
     runValidators: true,
   });
+
   if (!hospital) {
     return res.status(404).json({ success: false, message: 'Hospital account not found' });
   }
@@ -102,6 +146,15 @@ export const updateHospitalProfile = asyncHandler(async (req, res) => {
     message: 'Hospital profile updated',
     hospital: hospitalProfile(hospital),
   });
+});
+
+export const getPublicHospitals = asyncHandler(async (req, res) => {
+  const hospitals = await Hospital.find({ approvalStatus: 'Approved', isActive: true })
+    .select('hospitalName address')
+    .sort({ hospitalName: 1 })
+    .limit(200)
+    .lean();
+  return res.status(200).json({ success: true, hospitals });
 });
 
 export const createHospitalRequest = asyncHandler(async (req, res) => {
@@ -186,6 +239,17 @@ export const createHospitalRequest = asyncHandler(async (req, res) => {
 export const getHospitalRequests = asyncHandler(async (req, res) => {
   const requests = await HospitalRequest.find({ hospitalId: req.user.id }).sort({ createdAt: -1 });
   return res.status(200).json({ success: true, requests });
+});
+
+export const cancelHospitalRequest = asyncHandler(async (req, res) => {
+  const request = await HospitalRequest.findOne({ _id: req.params.id, hospitalId: req.user.id });
+  if (!request) return res.status(404).json({ success: false, message: 'Hospital request not found' });
+  if (!['Pending', 'Under Review'].includes(request.status)) {
+    return res.status(400).json({ success: false, message: 'Only pending requests can be cancelled' });
+  }
+  request.status = 'Cancelled';
+  await request.save();
+  return res.status(200).json({ success: true, message: 'Hospital request cancelled', request });
 });
 
 const SERVICE_CITIES = ['Warangal', 'Hanamkonda'];

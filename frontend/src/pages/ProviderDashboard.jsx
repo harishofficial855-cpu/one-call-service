@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { CalendarDays, CheckCircle2, Clock3, MapPin, UserCircle } from 'lucide-react';
 import api from '../services/api';
+import { useAuthStore } from '../store';
 
 const ACTIVE_STATUSES = ['Provider Assigned', 'On The Way', 'Service Started'];
 const SERVICE_CATEGORIES = [
@@ -26,6 +27,9 @@ function formatDate(date) {
 }
 
 export default function ProviderDashboard() {
+  const account = useAuthStore((state) => state.user);
+  const logout = useAuthStore((state) => state.logout);
+  const navigate = useNavigate();
   const [bookings, setBookings] = useState([]);
   const [provider, setProvider] = useState(null);
   const [serviceCategory, setServiceCategory] = useState('');
@@ -85,10 +89,19 @@ export default function ProviderDashboard() {
           <h1 className="mt-2 text-3xl font-extrabold text-slate-900 sm:text-4xl">Your dashboard</h1>
           <p className="mt-2 text-slate-600">Bookings and profile details from your One Call Service account.</p>
         </div>
-        <Link to="/notifications" className="text-sm font-bold text-blue-700 hover:text-blue-900">View notifications</Link>
+        <div className="flex items-center gap-4">
+          <Link to="/notifications" className="text-sm font-bold text-blue-700 hover:text-blue-900">View notifications</Link>
+          <button type="button" onClick={() => { logout(); navigate('/provider/login', { replace: true }); }} className="text-sm font-bold text-slate-600 underline">Sign out</button>
+        </div>
       </div>
 
       {error && <p role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
+      {account?.approvalStatus && account.approvalStatus !== 'Approved' && (
+        <p role="status" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+          Provider registration status: <strong>{account.approvalStatus}</strong>. Public service listings will remain hidden until approval.
+          {account.rejectionReason && <span className="block mt-1">Review note: {account.rejectionReason}</span>}
+        </p>
+      )}
 
       {provider && (
         <div className="mb-6 flex flex-col gap-4 rounded-2xl border border-blue-100 bg-blue-50/70 p-5 sm:flex-row sm:items-center">

@@ -20,6 +20,7 @@ import uploadRoutes from './routes/uploadRoutes.js';
 import trackingRoutes from './routes/trackingRoutes.js';
 import hospitalRoutes from './routes/hospitalRoutes.js';
 import hospitalServiceProviderRoutes from './routes/hospitalServiceProviderRoutes.js';
+import doctorRoutes from './routes/doctorRoutes.js';
 import { validateJwtConfiguration } from './utils/jwt.js';
 
 dotenv.config();
@@ -69,11 +70,12 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/offers', offerRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/complaints', complaintRoutes);
-app.use('/api/admin', adminLeadRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/admin', adminLeadRoutes);
 app.use('/api/tracking', trackingRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/hospitals', hospitalRoutes);
+app.use('/api/doctors', doctorRoutes);
 app.use('/api/hospital-service-providers', hospitalServiceProviderRoutes);
 
 app.get('/api/health', (req, res) => {

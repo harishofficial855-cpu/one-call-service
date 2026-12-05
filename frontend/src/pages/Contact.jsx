@@ -74,8 +74,8 @@ export default function Contact() {
               <h3 className="text-white font-bold text-lg mb-2">Address</h3>
               <p className="text-slate-400 text-sm leading-relaxed">
                 One Call Service<br />
-                Warangal, Telangana<br />
-                India — 506001
+                Warangal &amp; Hanamkonda, Telangana, India<br />
+                Services Available Across All Areas
               </p>
             </div>
           </div>

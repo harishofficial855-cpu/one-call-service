@@ -4,6 +4,10 @@
   "installCommand": "npm ci",
   "framework": "vite",
   "rewrites": [
+    {
+      "source": "/local-services/:slug",
+      "destination": "/local-services/:slug/index.html"
+    },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

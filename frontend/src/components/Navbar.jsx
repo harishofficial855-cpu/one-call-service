@@ -9,6 +9,7 @@ import { useAuthStore, useNotificationStore } from '../store';
 
 const navLinks = [
   ['/services', 'Services'],
+  ['/doctors', 'Doctors'],
   ['/hospital', 'HOSPITAL SERVICES'],
   ['/offers', 'Offers'],
   ['/about', 'About'],
@@ -19,6 +20,7 @@ function DashboardLink({ user }) {
   if (!user) return '/login';
   if (user.role === 'admin') return '/admin/dashboard';
   if (user.role === 'provider') return '/provider/dashboard';
+  if (user.role === 'doctor') return '/doctor/dashboard';
   return '/dashboard';
 }
 
@@ -27,6 +29,8 @@ function MobileNavigation({ user, unreadCount }) {
     ? '/admin/dashboard'
     : user?.role === 'provider'
       ? '/provider/dashboard'
+      : user?.role === 'doctor'
+        ? '/doctor/dashboard'
       : '/my-bookings';
   const items = [
     { to: '/', label: 'Home', icon: Home, end: true },
@@ -85,59 +89,82 @@ export default function Navbar() {
     : storedLocation;
   const locationLabel = [selectedAddress?.area, selectedAddress?.city].filter(Boolean).join(', ');
 
-  const loadLocations = React.useCallback(async (query = '') => {
+  const loadLocations = React.useCallback(async (query = '', signal) => {
     setLocationLoading(true);
     setLocationError('');
     try {
-      const { data } = await api.get('/locations', { params: query ? { search: query } : {} });
+      const { data } = await api.get('/locations', {
+        params: query ? { search: query } : {},
+        signal,
+      });
       setLocationOptions(data.locations || []);
     } catch (error) {
-      setLocationError(error.response?.data?.message || 'Could not load locations.');
+      if (error.code !== 'ERR_CANCELED') {
+        setLocationError(error.response?.data?.message || 'Could not load locations.');
+      }
     } finally {
-      setLocationLoading(false);
+      if (signal?.aborted !== true) setLocationLoading(false);
     }
   }, []);
 
   React.useEffect(() => {
     if (!locationOpen) return undefined;
-    const timeout = window.setTimeout(() => loadLocations(locationSearch), 250);
-    return () => window.clearTimeout(timeout);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => loadLocations(locationSearch, controller.signal), 250);
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
   }, [locationOpen, locationSearch, loadLocations]);
 
   const openLocationPicker = () => {
     setLocationOpen(true);
     setLocationError('');
-    loadLocations('');
   };
 
-  const saveLocation = async (location) => {
+  const saveLocation = async (location, coordinates) => {
+    const locationId = location.id || location._id;
+    if (!locationId) {
+      setLocationError('This location is unavailable. Please choose another.');
+      return;
+    }
     const address = {
-      area: location.name,
+      area: location.area || location.locality || location.name,
       city: location.city,
       state: location.state,
       pincode: location.pincode,
-      latitude: location.latitude,
-      longitude: location.longitude,
-      locationId: location.id,
+      latitude: coordinates?.latitude ?? location.latitude,
+      longitude: coordinates?.longitude ?? location.longitude,
+      locationId,
     };
-    window.localStorage.setItem('selectedLocation', JSON.stringify(address));
-    setStoredLocation(address);
-    if (user) {
-      try {
+    try {
+      let selectedAddress = address;
+      if (user) {
         const { data } = await api.post('/locations/select', {
-          locationId: location.id,
+          locationId,
+          latitude: coordinates?.latitude,
+          longitude: coordinates?.longitude,
         });
-        updateUser({ address: data.address || address });
-      } catch (error) {
-        setLocationError(error.response?.data?.message || 'Could not save your location.');
+        selectedAddress = data.address || address;
+        updateUser({ address: selectedAddress });
+      } else {
+        window.localStorage.setItem('selectedLocation', JSON.stringify(selectedAddress));
       }
+      setStoredLocation(selectedAddress);
+      setLocationError('');
+      setLocationOpen(false);
+    } catch (error) {
+      setLocationError(error.response?.data?.message || 'Could not save your location.');
     }
-    setLocationOpen(false);
   };
 
   const useCurrentLocation = () => {
+    if (window.isSecureContext === false) {
+      setLocationError('Current location requires a secure HTTPS connection. Search for your area instead.');
+      return;
+    }
     if (!navigator.geolocation) {
-      setLocationError('Geolocation is not supported by this browser.');
+      setLocationError('Current location is unavailable in this browser. Search for your area instead.');
       return;
     }
     setLocationLoading(true);
@@ -148,7 +175,7 @@ export default function Navbar() {
           const { data } = await api.get('/locations/resolve', {
             params: { latitude: coords.latitude, longitude: coords.longitude },
           });
-          await saveLocation(data.location);
+          await saveLocation(data.location, data.coordinates || coords);
         } catch (error) {
           setLocationError(error.response?.data?.message || 'Could not detect your location.');
         } finally {
@@ -157,7 +184,13 @@ export default function Navbar() {
       },
       (error) => {
         setLocationLoading(false);
-        setLocationError(error.code === 1 ? 'Location access was denied.' : 'Could not get your current location.');
+        if (error.code === 1) {
+          setLocationError('Location permission was denied. Allow location access in browser settings or search for your area.');
+        } else if (error.code === 3) {
+          setLocationError('The location request timed out. Try again or search for your area.');
+        } else {
+          setLocationError('Your current location is unavailable. Try again or search for your area.');
+        }
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 300000 }
     );
@@ -336,13 +369,20 @@ export default function Navbar() {
                 <button key={location.id || location._id} type="button" onClick={() => saveLocation(location)} className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left hover:bg-blue-50">
                   <MapPin className="h-4 w-4 shrink-0 text-blue-600" />
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-bold text-slate-800">{location.name}</span>
+                    <span className="block truncate text-sm font-bold text-slate-800">{location.area || location.locality || location.name}</span>
                     <span className="block truncate text-xs text-slate-500">{[location.city, location.state].filter(Boolean).join(', ')}</span>
                   </span>
                 </button>
               ))}
-              {!locationLoading && locationOptions.length === 0 && !locationError && <p className="py-3 text-center text-sm text-slate-500">No locations found.</p>}
+              {!locationLoading && locationOptions.length === 0 && !locationError && (
+                <p className="py-3 text-center text-sm text-slate-500">
+                  {locationSearch.trim() ? 'No service areas match your search.' : 'Service areas are temporarily unavailable. Please try again later.'}
+                </p>
+              )}
             </div>
+            <p className="mt-3 text-center text-[10px] text-slate-400">
+              Area-centre data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline hover:text-slate-600">OpenStreetMap contributors</a>
+            </p>
           </div>
         </div>
       )}

@@ -6,9 +6,14 @@ import { useAuthStore } from './store';
 import Home from './pages/Home';
 import Services from './pages/Services';
 import ServiceDetails from './pages/ServiceDetails';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import RegisterProvider from './pages/RegisterProvider';
+import PortalLogin from './pages/PortalLogin';
+import LoginSelection from './pages/LoginSelection';
+import CustomerRegistration from './pages/CustomerRegistration';
+import ProviderRegistration from './pages/ProviderRegistration';
+import DoctorAuth from './pages/DoctorAuth';
+import DoctorDashboard from './pages/DoctorDashboard';
+import Doctors from './pages/Doctors';
+import { RequestPasswordReset, ResetCustomerPassword } from './pages/CustomerPasswordReset';
 import CustomerDashboard from './pages/CustomerDashboard';
 import MyBookings from './pages/MyBookings';
 import Booking from './pages/Booking';
@@ -27,6 +32,8 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import AIChatbot from './components/AIChatbot';
 import AnalyticsTracker from './components/AnalyticsTracker';
+import PageMetadata from './seo/PageMetadata';
+import ServiceAreaPage from './pages/ServiceAreaPage';
 import HospitalPortal from './pages/HospitalPortal';
 import HospitalAuth from './pages/HospitalAuth';
 import HospitalServiceProviderRegistration from './pages/HospitalServiceProviderRegistration';
@@ -35,16 +42,34 @@ import { getHospitalToken } from './services/hospitalSession';
 const ProtectedRoute = ({ children, requiredRole }) => {
   const user = useAuthStore((state) => state.user);
   const location = useLocation();
-  if (!user) return <Navigate to={requiredRole === 'admin' ? '/admin' : '/login'} state={{ from: location }} replace />;
-  if (requiredRole && user.role !== requiredRole) return <Navigate to="/" />;
+  const loginPath = requiredRole === 'admin'
+    ? '/admin'
+    : requiredRole === 'provider'
+      ? '/provider/login'
+      : requiredRole === 'doctor'
+        ? '/doctor/login'
+        : '/customer/login';
+  if (!user) return <Navigate to={loginPath} state={{ from: location }} replace />;
+  if (requiredRole && user.role !== requiredRole) return <Navigate to="/" replace />;
   return children;
 };
 
 const AdminPortal = () => {
   const user = useAuthStore((state) => state.user);
   if (user?.role === 'admin') return <AdminDashboard />;
-  if (user) return <Navigate to="/" replace />;
+  if (user?.role === 'provider') return <Navigate to="/provider/dashboard" replace />;
+  if (user?.role === 'doctor') return <Navigate to="/doctor/dashboard" replace />;
+  if (user?.role === 'customer') return <Navigate to="/" replace />;
   return <AdminLogin />;
+};
+
+const HomeRoute = () => {
+  const user = useAuthStore((state) => state.user);
+  if (user?.role === 'provider') return <Navigate to="/provider/dashboard" replace />;
+  if (user?.role === 'doctor') return <Navigate to="/doctor/dashboard" replace />;
+  if (user?.role === 'admin') return <Navigate to="/admin/dashboard" replace />;
+  if (!user && getHospitalToken()) return <Navigate to="/hospital" replace />;
+  return <Home />;
 };
 
 const HospitalProtectedRoute = ({ children }) => {
@@ -60,14 +85,19 @@ function AppLayout({ user }) {
   const hospitalPortal = pathname.startsWith('/hospital');
   return (
     <>
+      <PageMetadata />
       <AnalyticsTracker />
       <div className="flex flex-col min-h-screen">
         {!hospitalPortal && <Navbar />}
         <main className={hospitalPortal ? 'flex-grow' : 'flex-grow pb-20 md:pb-0'}>
           <Routes>
             {/* Public */}
-            <Route path="/" element={<Home />} />
+            <Route path="/" element={<HomeRoute />} />
             <Route path="/services" element={<Services />} />
+            <Route path="/doctors" element={<Doctors />} />
+            <Route path="/forgot-password" element={<RequestPasswordReset />} />
+            <Route path="/reset-password/:token" element={<ResetCustomerPassword />} />
+            <Route path="/local-services/:slug" element={<ServiceAreaPage />} />
             <Route path="/services/:id" element={<ServiceDetails />} />
             <Route path="/booking" element={<ProtectedRoute requiredRole="customer"><Booking /></ProtectedRoute>} />
             <Route path="/booking/confirmation/:bookingId" element={<ProtectedRoute requiredRole="customer"><BookingConfirmation /></ProtectedRoute>} />
@@ -75,7 +105,9 @@ function AppLayout({ user }) {
             <Route path="/offers" element={<Offers />} />
             <Route path="/about" element={<About />} />
             <Route path="/contact" element={<Contact />} />
-            <Route path="/register-provider" element={<RegisterProvider />} />
+            <Route path="/login" element={<LoginSelection />} />
+            <Route path="/register-provider" element={<ProviderRegistration />} />
+            <Route path="/provider/register" element={<ProviderRegistration />} />
 
             {/* Separate hospital portal and authentication */}
             <Route path="/hospital" element={<HospitalPortal />} />
@@ -88,8 +120,12 @@ function AppLayout({ user }) {
             {/* Auth */}
             {!user && (
               <>
-                <Route path="/login" element={<Login />} />
-                <Route path="/register" element={<Register />} />
+                <Route path="/customer/login" element={<PortalLogin role="customer" />} />
+                <Route path="/provider/login" element={<PortalLogin role="provider" />} />
+                <Route path="/register" element={<CustomerRegistration />} />
+                <Route path="/customer/register" element={<CustomerRegistration />} />
+                <Route path="/doctor/login" element={<DoctorAuth />} />
+                <Route path="/doctor/register" element={<DoctorAuth />} />
               </>
             )}
 
@@ -99,6 +135,7 @@ function AppLayout({ user }) {
 
             {/* Provider */}
             <Route path="/provider/dashboard" element={<ProtectedRoute requiredRole="provider"><ProviderDashboard /></ProtectedRoute>} />
+            <Route path="/doctor/dashboard" element={<ProtectedRoute requiredRole="doctor"><DoctorDashboard /></ProtectedRoute>} />
 
             {/* Admin */}
             <Route path="/admin" element={<AdminPortal />} />

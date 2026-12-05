@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-const FOUNDER_IMAGE_SRC = '/images/harish-founder.jpg';
+const FOUNDER_IMAGE_SRC = '/images/harish-founder.jpg?v=20261205';
 
 export default function FounderImage({ alt, className }) {
   const [imageFailed, setImageFailed] = useState(false);

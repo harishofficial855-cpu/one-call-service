@@ -7,7 +7,12 @@ import { randomInt } from 'node:crypto';
 import AdminCredential from '../models/AdminCredential.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { signJwtToken } from '../utils/jwt.js';
-import { isEmailConfigured, sendAdminPasswordResetCode } from '../services/email.js';
+import {
+  isEmailConfigured,
+  isResendApiKeyRenameConfigured,
+  renameConfiguredResendApiKey,
+  sendAdminPasswordResetCode,
+} from '../services/email.js';
 import { hasOnlyAllowedFields } from '../utils/requestValidation.js';
 
 const PASSWORD_HASH_PATTERN = /^\$2[aby]\$(?:0[4-9]|[12]\d|3[01])\$/;
@@ -272,6 +277,30 @@ export const resetAdminPassword = asyncHandler(async (req, res) => {
   return res.status(200).json({
     success: true,
     message: 'Admin password updated. Sign in with your new password.',
+  });
+});
+
+export const renameResendApiKey = asyncHandler(async (req, res) => {
+  if (!isResendApiKeyRenameConfigured()) {
+    return res.status(503).json({
+      success: false,
+      message: 'Resend API key management is not configured',
+    });
+  }
+
+  try {
+    await renameConfiguredResendApiKey();
+  } catch (error) {
+    console.error('Resend API key rename failed.', error.code || 'RESEND_API_ERROR');
+    return res.status(502).json({
+      success: false,
+      message: 'Resend API key could not be renamed',
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    message: 'Resend API key renamed',
   });
 });
 

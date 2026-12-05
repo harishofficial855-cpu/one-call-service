@@ -7,6 +7,7 @@ import hospitalApi from '../services/hospitalApi';
 import { clearHospitalSession, getHospitalToken, getHospitalUser, saveHospitalSession } from '../services/hospitalSession';
 import ProviderContactButtons from '../components/ProviderContactButtons';
 import { HOSPITAL_SERVICE_CATEGORIES } from '../data/hospitalServiceCategories';
+import HospitalRequirementsPanel from '../components/HospitalRequirementsPanel';
 
 const SERVICE_LOCATIONS = ['Warangal', 'Hanamkonda'];
 const SUPPORT_PHONE = '+919989730775';
@@ -310,9 +311,12 @@ export default function HospitalPortal() {
 
             <section className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
               {hospital && (
-                <div className="mb-6 flex items-center gap-3 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+                <div className={`mb-6 flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm ${hospital.approvalStatus === 'Approved' ? 'border-emerald-100 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
                   <BadgeCheck className="h-5 w-5 shrink-0" aria-hidden="true" />
-                  <span>Signed in as <strong>{hospital.hospitalName}</strong></span>
+                  <span>
+                    Signed in as <strong>{hospital.hospitalName}</strong> · {hospital.approvalStatus || 'Approved'}
+                    {hospital.approvalStatus === 'Pending' && ' — waiting for admin review'}
+                  </span>
                   <Link to="/hospital/profile" className="ml-auto font-bold underline underline-offset-2">My Profile</Link>
                 </div>
               )}
@@ -376,6 +380,7 @@ export default function HospitalPortal() {
               <button type="submit" disabled={profileSaving} className="btn-primary sm:col-span-2">{profileSaving ? 'Saving profile...' : 'Save Profile'}</button>
             </form>
           </div>
+          {hospital && <HospitalRequirementsPanel hospital={hospital} />}
         </main>
       )}
 

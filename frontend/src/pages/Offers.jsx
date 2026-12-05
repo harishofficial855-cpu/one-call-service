@@ -51,30 +51,6 @@ export default function Offers() {
         </div>
       )}
 
-      {/* Featured Offers */}
-      {!loading && (
-        <div className="mt-12">
-          <h2 className="text-3xl font-bold mb-6">Featured Deals</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="card-shadow p-8 bg-gradient-to-br from-blue-500 to-purple-600 text-white">
-              <h3 className="text-3xl font-bold mb-2">20% OFF</h3>
-              <p className="text-lg mb-4">All Services This Week</p>
-              <p className="mb-4">Use code: SAVE20</p>
-              <button className="bg-white text-blue-600 px-6 py-2 rounded-lg font-bold">
-                Book Now
-              </button>
-            </div>
-            <div className="card-shadow p-8 bg-gradient-to-br from-green-500 to-teal-600 text-white">
-              <h3 className="text-3xl font-bold mb-2">₹549/Month</h3>
-              <p className="text-lg mb-4">Unlimited Services Subscription</p>
-              <p className="mb-4">Use code: PREMIUM</p>
-              <button className="bg-white text-green-600 px-6 py-2 rounded-lg font-bold">
-                Subscribe
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

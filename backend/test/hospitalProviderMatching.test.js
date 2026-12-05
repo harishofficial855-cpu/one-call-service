@@ -81,6 +81,8 @@ test('hospitals can retrieve approved active providers matching their request ca
 });
 
 test('public provider directory filters by exact service and coverage without hospital login', async () => {
+  const previousSecret = process.env.JWT_SECRET;
+  process.env.JWT_SECRET = 'hospital-public-route-test-secret';
   const originalFind = HospitalServiceProvider.find;
   const provider = {
     _id: '507f1f77bcf86cd799439013',
@@ -135,12 +137,24 @@ test('public provider directory filters by exact service and coverage without ho
     );
     assert.equal(invalidCategory.status, 400);
 
-    const disabledRequestSubmission = await fetch(`http://127.0.0.1:${address.port}/api/hospitals/requests`, {
+    const unauthenticatedRequestSubmission = await fetch(`http://127.0.0.1:${address.port}/api/hospitals/requests`, {
       method: 'POST',
     });
-    assert.equal(disabledRequestSubmission.status, 404);
+    assert.equal(unauthenticatedRequestSubmission.status, 401);
+
+    const authenticatedInvalidSubmission = await fetch(`http://127.0.0.1:${address.port}/api/hospitals/requests`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${signJwtToken({ id: '507f1f77bcf86cd799439012', role: 'hospital' })}`,
+        'Content-Type': 'application/json',
+      },
+      body: '{}',
+    });
+    assert.equal(authenticatedInvalidSubmission.status, 400);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     HospitalServiceProvider.find = originalFind;
+    if (previousSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = previousSecret;
   }
 });

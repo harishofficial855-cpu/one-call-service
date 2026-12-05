@@ -209,6 +209,12 @@ address; use a sender address on your verified domain in production. Keep the
 API key only in Render's backend environment, never in source control or
 frontend variables.
 
+An authenticated admin can rename a Resend API key by sending
+`POST /api/admin/email/resend-api-key/rename`. Configure `RESEND_API_KEY_ID`
+with the key ID from Resend; the endpoint renames that key to `resend main key`.
+The API key must have permission to manage API keys. The endpoint does not
+return the API key or ID.
+
 The backend stores only a bcrypt hash of each randomly generated code. Codes
 expire after 10 minutes, are invalidated after five failed verification
 attempts, and can be used once. Requests have a one-minute cooldown and a
@@ -292,13 +298,70 @@ Create a new account during registration with role "provider"
 
 Hospital accounts, requests, and service-provider applications use separate MongoDB collections and separate access flows. Hospital request reads remain scoped to the authenticated hospital; provider applications are reviewed only by admins. Provider uploads accept JPG, PNG, WebP, or PDF files with a 1 MB per-file and 6 MB combined limit. Home-service accounts, providers, and bookings are unchanged.
 
-The tracking endpoint accepts only page views and provider `call`/`whatsapp`
-button clicks. It stores an event ID, service/provider-card ID, action, page
-path, and server timestamp; it does not accept phone numbers or message
-contents. Event IDs have a unique MongoDB index so retries are idempotent.
-Contact totals mean button clicks only, not calls actually connected, WhatsApp
-messages sent, or bookings completed. GA4 SPA page views use
-`VITE_GA_MEASUREMENT_ID`; MongoDB reports are stored by the backend.
+The tracking endpoint accepts page views and provider `call`/`whatsapp` button
+clicks. Contact clicks create a `Lead` snapshot with an idempotency key,
+service/provider name, category, available location, an anonymous browser
+session ID, source path, action, and server timestamp. It does not collect
+customer names, phone numbers, or message contents. Contact totals mean button
+clicks only, not calls actually connected, WhatsApp messages sent, or bookings
+completed. Lead analytics and event details are admin-only. GA4 SPA page views
+use `VITE_GA_MEASUREMENT_ID`.
+
+### Portal Authentication and Lead Intelligence
+
+The existing React/Express/MongoDB application now provides separate customer,
+provider, hospital, doctor, and admin sign-in flows. Provider, hospital, and
+doctor applications enter `Pending` status. Only admin-approved providers can
+publish new service listings; only admin-approved and professionally verified
+doctors are included in the public doctor directory. Hospital accounts and
+doctor records use separate collections. Admin account review is available in
+the dashboard's **Registrations** tab.
+
+The **AI SMART LEAD ANALYTICS** tab is built from recorded `Lead` events. It
+provides date/action/location filters, service/provider/location summaries,
+daily totals, repeated session patterns, recent event details, and an on-demand
+AI summary. Daily, weekly, and monthly views are derived from recorded events.
+AI summaries are disabled with an explicit API error until `OPENAI_API_KEY` is
+configured. The model receives grouped click metrics, not customer identity
+details.
+
+For WhatsApp alerts, configure Meta Cloud API credentials and an approved
+WhatsApp message template. The configured template must have seven body
+parameters in this order: service category, provider name, location, action,
+date, time, and `call`/`WhatsApp`. The backend uses Meta's template API and
+stores each delivery status; it does not send an unapproved free-form message.
+The access token and phone-number ID belong only in the backend environment.
+Provider email alerts are optional and disabled by default. Set
+`PROVIDER_LEAD_EMAIL_NOTIFICATIONS=true` to notify only the approved provider
+account associated with the clicked listing, using its registered email and
+the existing Resend configuration. These alerts include the click action and
+available location, never customer identity or contact details.
+
+Key APIs:
+
+| API | Access |
+| --- | --- |
+| `POST /api/auth/register`, `/api/auth/customer/login` | Customer |
+| `POST /api/auth/provider/register`, `/api/auth/provider/login` | Provider |
+| `POST /api/auth/google` | Verified Google customer credential |
+| `POST /api/hospitals/register`, `/api/hospitals/login` | Hospital |
+| `POST /api/doctors/register`, `/api/doctors/login` | Hospital doctor |
+| `GET /api/doctors/public` | Public, approved and verified doctors only |
+| `GET /api/admin/registrations`, `PATCH /api/admin/registrations/:role/:id` | Admin only |
+| `POST /api/tracking/events` | Public, rate-limited event intake |
+| `GET /api/admin/leads`, `/api/admin/leads/summary`, `/api/admin/leads/:id` | Admin only |
+
+Authentication models are `User` (customer/provider), `Hospital`, and `Doctor`.
+Lead click snapshots are stored in `Lead`; existing page-view and website
+analytics remain in `TrackingEvent`. Hospital requirements remain in
+`HospitalRequest`.
+
+The repository does not contain an Android Studio project. The current web
+session is persisted in WebView-compatible `localStorage`; validate Android
+resume, logout, and token-expiry behavior in the separate Android app before
+release. Google sign-in in an embedded WebView also depends on Google's OAuth
+WebView policy; use the native Google Sign-In SDK if Google blocks embedded
+web authentication.
 
 ### Required Environment Variables
 
@@ -310,27 +373,52 @@ messages sent, or bookings completed. GA4 SPA page views use
 | `ADMIN_EMAIL` | Render/backend | Dedicated admin login email |
 | `ADMIN_PASSWORD_HASH` | Render/backend | Initial bcrypt hash used to bootstrap the MongoDB admin credential; never plaintext |
 | `RESEND_API_KEY` | Render/backend | Resend API key for reset-email delivery |
+| `RESEND_API_KEY_ID` | Render/backend | Resend API key ID to rename using the admin endpoint |
 | `RESEND_FROM_EMAIL` | Render/backend | Sender address allowed by Resend (verified domain in production) |
+| `GOOGLE_CLIENT_ID` | Render/backend | Google OAuth web client audience used to verify ID tokens |
+| `META_WHATSAPP_ACCESS_TOKEN` | Render/backend | Meta WhatsApp Cloud API system-user token |
+| `META_WHATSAPP_PHONE_NUMBER_ID` | Render/backend | Meta sender phone-number ID |
+| `ADMIN_WHATSAPP_NUMBER` | Render/backend | Admin recipient number in international format |
+| `META_WHATSAPP_TEMPLATE_NAME` | Render/backend | Approved seven-parameter WhatsApp template |
+| `META_WHATSAPP_TEMPLATE_LANGUAGE` | Render/backend | Template language code (defaults to `en_US`) |
+| `META_WHATSAPP_GRAPH_VERSION` | Render/backend | Graph API version (defaults to `v21.0`) |
+| `LEAD_NOTIFICATION_TIME_ZONE` | Render/backend | Time zone used in lead notifications (defaults to `Asia/Kolkata`) |
+| `PROVIDER_LEAD_EMAIL_NOTIFICATIONS` | Render/backend | Enable email notifications to approved listing owners (`false` by default; requires Resend) |
+| `OPENAI_API_KEY` | Render/backend | AI summaries; optional, disabled when unset |
+| `OPENAI_MODEL` | Render/backend | Model name (defaults to `gpt-4o-mini`) |
 | `FRONTEND_URL` | Render/backend | Production Vercel origin allowed by CORS |
 | `VITE_API_URL` | Vercel/frontend build | Render API URL ending in `/api` |
+| `VITE_GOOGLE_CLIENT_ID` | Vercel/frontend build | Public Google Identity Services web client ID; must match backend |
 | `VITE_GA_MEASUREMENT_ID` | Vercel/frontend build | Optional GA4 measurement ID override (`G-...`); otherwise the existing property is retained |
+| `VITE_GOOGLE_SITE_VERIFICATION` | Vercel/frontend build | Optional Google Search Console HTML-tag verification value |
 
 `PORT` is supplied by Render in production; JWTs default to a seven-day
 expiration if neither `JWT_EXPIRES_IN` nor the legacy `JWT_EXPIRE` is set.
-SMTP settings are required for password reset email; payment,
+Resend settings are required for customer password reset email; Meta WhatsApp
+and AI integrations remain explicitly unavailable until configured. Payment,
 AWS, and DNS settings are only needed where existing application features use
 them.
 
 ### Deployment
 
 **Vercel**
-1. Keep the existing Vercel SPA rewrite/build configuration and deploy the
-   existing frontend project; do not create a second frontend.
-2. Add `VITE_API_URL=https://<your-render-service>.onrender.com/api` and
-   `VITE_GA_MEASUREMENT_ID=G-...` in Vercel project environment variables
-   (Production and Preview as appropriate). These `VITE_` values are bundled
-   into the public frontend; never add passwords or signing/database secrets.
-3. Redeploy after changing build environment variables.
+1. Keep the existing Vercel project; do not create a second frontend. With the
+   repository root selected, use `npm run build` and `frontend/dist`. If the
+   Vercel Root Directory is `frontend`, use its `npm run build` and `dist`
+   output directory. Both configurations include the SEO-page rewrite.
+2. Add `VITE_API_URL=https://<your-render-service>.onrender.com/api`,
+   `VITE_GA_MEASUREMENT_ID=G-...`, and (if using HTML-tag verification)
+   `VITE_GOOGLE_SITE_VERIFICATION=<verification-value>` in Vercel project
+   environment variables (Production and Preview as appropriate). The
+   verification value is the content value from Google's HTML-tag method.
+   These `VITE_` values are bundled into the public frontend; never add
+   passwords or signing/database secrets.
+3. The build pre-renders the eight local service pages and generates the
+   sitemap, including active service-detail URLs from the configured public
+   `VITE_API_URL`. Submit
+   `https://one-call-service-d3r2.vercel.app/sitemap.xml` in Search Console.
+4. Redeploy after changing build environment variables. The existing
+   `/local-services/...` routes and SPA rewrite are retained.
 
 **Render**
 1. Keep the existing Node/Express service, set its root directory to `backend`,
