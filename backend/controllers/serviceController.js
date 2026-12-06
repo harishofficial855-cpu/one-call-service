@@ -78,7 +78,7 @@ export const createService = asyncHandler(async (req, res) => {
     address: address || '',
     availableTime: availableTime || '',
     profilePhoto: profilePhoto || '',
-    createdBy: req.user?.id || null,
+    createdBy: req.user?.role === 'admin' ? null : req.user?.id || null,
   });
 
   res.status(201).json({ success: true, message: 'Service registered successfully', service });
