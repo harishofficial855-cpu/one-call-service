@@ -279,8 +279,8 @@ export default function Booking() {
                     <span className="mb-2 block text-sm font-semibold text-slate-700">Payment method</span>
                     <select name="paymentMethod" value={formData.paymentMethod} onChange={handleChange} className="input-field">
                       <option value="Cash on Service">Cash on Service</option>
-                      <option value="Online Payment">Online Payment</option>
                     </select>
+                    <span className="mt-1 block text-xs text-slate-500">Online service payments are not currently available.</span>
                   </label>
 
                   <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row">

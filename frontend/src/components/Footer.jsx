@@ -2,7 +2,6 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Mail, MapPin, Phone } from 'lucide-react';
 import { useAuthStore } from '../store';
-import FounderImage from './FounderImage';
 
 export default function Footer() {
   const user = useAuthStore((state) => state.user);
@@ -30,16 +29,6 @@ export default function Footer() {
             <p className="text-sm leading-relaxed text-slate-600">
               Explore local home-service listings and book through One Call Service.
             </p>
-            <div className="mt-5 flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3">
-              <FounderImage
-                alt="Golanakonda Harish"
-                className="aspect-square h-12 w-12 shrink-0 rounded-full border-2 border-blue-200 object-cover"
-              />
-              <div>
-                <p className="text-sm font-bold text-slate-900">Golanakonda Harish</p>
-                <p className="text-xs font-semibold text-blue-700">Founder &amp; CEO</p>
-              </div>
-            </div>
           </div>
 
           <div>
@@ -80,7 +69,7 @@ export default function Footer() {
         </div>
 
       </div>
-      <div className="bg-[#14532D] text-white">
+      <div className="bg-[#09264D] text-white">
         <div className="container-custom flex flex-col items-center justify-between gap-3 border-t border-white/20 py-4 text-center sm:flex-row sm:py-5 sm:text-left">
           <p className="text-xs text-white">© 2026 One Call Service. All rights reserved.</p>
           <Link to="/contact" className="text-xs font-medium text-white underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">Contact us</Link>

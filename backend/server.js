@@ -1,7 +1,9 @@
 import express from 'express';
+import { createServer } from 'node:http';
 import dotenv from 'dotenv';
 import connectDB from './config/database.js';
 import { errorMiddleware } from './middleware/errorHandler.js';
+import { createCorsMiddleware } from './middleware/cors.js';
 
 import authRoutes from './routes/authRoutes.js';
 import serviceRoutes from './routes/serviceRoutes.js';
@@ -22,6 +24,7 @@ import hospitalRoutes from './routes/hospitalRoutes.js';
 import hospitalServiceProviderRoutes from './routes/hospitalServiceProviderRoutes.js';
 import doctorRoutes from './routes/doctorRoutes.js';
 import { validateJwtConfiguration } from './utils/jwt.js';
+import { initializeRealtime } from './services/realtime.js';
 
 dotenv.config();
 
@@ -33,30 +36,18 @@ try {
 }
 
 const app = express();
+const httpServer = createServer(app);
 app.set('trust proxy', 1);
+initializeRealtime(httpServer);
 
-// CORS — set headers before anything else
-app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  const allowed = [
-    process.env.FRONTEND_URL,
-    'http://localhost:5173',
-    'http://localhost:5174',
-    'http://localhost:3000',
-    'https://one-call-service-d3r2.vercel.app',
-  ].filter(Boolean);
-
-  if (!origin || allowed.includes(origin) || origin.endsWith('.vercel.app')) {
-    res.setHeader('Access-Control-Allow-Origin', origin || '*');
-  }
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
-
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
-app.use(express.json());
+app.use(createCorsMiddleware());
+app.use(express.json({
+  verify(req, res, buffer) {
+    if (req.path === '/api/payments/cashfree/provider-registration/webhook') {
+      req.rawBody = Buffer.from(buffer);
+    }
+  },
+}));
 app.use(express.urlencoded({ extended: true }));
 
 // Routes
@@ -93,7 +84,7 @@ const PORT = process.env.PORT || 5000;
 connectDB()
   .then(async () => {
     await ensureConfiguredServiceLocations();
-    app.listen(PORT, () => console.log(`✓ Server running on port ${PORT}`));
+    httpServer.listen(PORT, () => console.log(`✓ Server running on port ${PORT}`));
   })
   .catch((err) => {
     console.error('✗ Backend startup failed:', err.message);

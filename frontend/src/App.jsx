@@ -10,6 +10,7 @@ import PortalLogin from './pages/PortalLogin';
 import LoginSelection from './pages/LoginSelection';
 import CustomerRegistration from './pages/CustomerRegistration';
 import ProviderRegistration from './pages/ProviderRegistration';
+import ProviderRegistrationPayment from './pages/ProviderRegistrationPayment';
 import DoctorAuth from './pages/DoctorAuth';
 import DoctorDashboard from './pages/DoctorDashboard';
 import Doctors from './pages/Doctors';
@@ -108,6 +109,7 @@ function AppLayout({ user }) {
             <Route path="/login" element={<LoginSelection />} />
             <Route path="/register-provider" element={<ProviderRegistration />} />
             <Route path="/provider/register" element={<ProviderRegistration />} />
+            <Route path="/provider/registration/payment" element={<ProviderRegistrationPayment />} />
 
             {/* Separate hospital portal and authentication */}
             <Route path="/hospital" element={<HospitalPortal />} />

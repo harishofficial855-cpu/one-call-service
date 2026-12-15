@@ -6,8 +6,16 @@ import Doctor from '../models/Doctor.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { signJwtToken } from '../utils/jwt.js';
 import { OAuth2Client } from 'google-auth-library';
-import { createHash, randomBytes } from 'node:crypto';
 import { isEmailConfigured, sendCustomerPasswordReset } from '../services/email.js';
+import ProviderRegistration from '../models/ProviderRegistration.js';
+import { createNotifications } from '../services/notifications.js';
+import {
+  CashfreeApiError,
+  CashfreeConfigurationError,
+  PROVIDER_REGISTRATION_FEE,
+} from '../services/cashfree.js';
+import { isProviderRegistrationPaymentSatisfied } from '../services/providerPaymentEligibility.js';
+import { createProviderRegistrationPayment } from '../services/providerRegistrationPayment.js';
 
 const googleOAuthClient = new OAuth2Client();
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -122,6 +130,16 @@ const loginAccount = (expectedRole) => asyncHandler(async (req, res) => {
     });
   }
 
+  if (user.role === 'provider') {
+    const provider = await Provider.findOne({ userId: user._id }).select('registrationPaymentStatus');
+    if (provider && !isProviderRegistrationPaymentSatisfied(provider)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Complete the provider registration payment before signing in.',
+      });
+    }
+  }
+
   const token = generateToken(user);
 
   res.status(200).json({
@@ -198,6 +216,9 @@ export const registerProvider = asyncHandler(async (req, res) => {
   if (userPhone || hospitalPhone || doctorPhone) return res.status(409).json({ success: false, message: 'Phone number already registered' });
 
   let user;
+  let provider;
+  let registration;
+  let paymentLink;
   try {
     user = await User.create({
       name: providerName,
@@ -210,7 +231,7 @@ export const registerProvider = asyncHandler(async (req, res) => {
       approvalStatus: 'Pending',
     });
     const category = SERVICE_CATEGORIES.includes(serviceCategory) ? serviceCategory : 'Other';
-    const provider = await Provider.create({
+    provider = await Provider.create({
       userId: user._id,
       serviceCategory,
       experience: String(experience).trim(),
@@ -219,6 +240,7 @@ export const registerProvider = asyncHandler(async (req, res) => {
       description: description.trim(),
       isVerified: false,
       isActive: true,
+      registrationPaymentStatus: 'Pending',
     });
     await Service.create({
       name: `${serviceCategory} Service`,
@@ -233,9 +255,27 @@ export const registerProvider = asyncHandler(async (req, res) => {
       address: location.trim(),
       createdBy: user._id,
     });
+    ({ registration, paymentLink } = await createProviderRegistrationPayment({
+      userId: user._id,
+      providerId: provider._id,
+      customer: {
+        name: providerName,
+        phone: normalizedPhone,
+        email: normalizedEmail,
+      },
+    }));
+    const admins = await User.find({ role: 'admin', isActive: true }).select('_id');
+    await createNotifications(admins.map(({ _id }) => ({
+      userId: _id,
+      type: 'Provider Registration',
+      title: 'New provider registration',
+      message: `${providerName} registered for ${serviceCategory}; payment is pending verification.`,
+      bookingId: undefined,
+    })));
+
     return res.status(201).json({
       success: true,
-      message: 'Provider registration submitted for admin approval',
+      message: 'Continue to Cashfree to pay the ₹1,000 provider registration fee. Admin approval follows payment verification.',
       user: {
         id: user._id,
         name: user.name,
@@ -245,17 +285,26 @@ export const registerProvider = asyncHandler(async (req, res) => {
         approvalStatus: user.approvalStatus,
       },
       provider: { id: provider._id, serviceCategory, location: provider.location },
-      token: generateToken(user),
+      payment: {
+        amount: PROVIDER_REGISTRATION_FEE,
+        currency: 'INR',
+        status: registration.paymentStatus,
+        paymentUrl: paymentLink.paymentUrl,
+      },
     });
   } catch (error) {
     if (user?._id) {
       await Promise.all([
+        ProviderRegistration.deleteMany({ userId: user._id }),
         Service.deleteMany({ createdBy: user._id }),
         Provider.deleteOne({ userId: user._id }),
         User.deleteOne({ _id: user._id }),
       ]);
     }
     if (error.code === 11000) return res.status(409).json({ success: false, message: 'Email or phone already registered' });
+    if (error instanceof CashfreeConfigurationError || error instanceof CashfreeApiError) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
     throw error;
   }
 });

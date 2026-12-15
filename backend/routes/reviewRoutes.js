@@ -11,7 +11,7 @@ import { authMiddleware, roleMiddleware } from '../middleware/auth.js';
 
 const router = express.Router();
 
-router.post('/', authMiddleware, createReview);
+router.post('/', authMiddleware, roleMiddleware('customer'), createReview);
 router.get('/service/:serviceId', getReviewsByService);
 router.get('/provider/:providerId', getReviewsByProvider);
 router.get('/', authMiddleware, roleMiddleware('admin'), getAllReviews);

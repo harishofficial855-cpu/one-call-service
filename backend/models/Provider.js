@@ -46,8 +46,8 @@ const providerSchema = new mongoose.Schema(
     },
     rating: {
       type: Number,
-      default: 4.5,
-      min: 1,
+      default: 0,
+      min: 0,
       max: 5,
     },
     reviewCount: {
@@ -66,6 +66,12 @@ const providerSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    registrationPaymentStatus: {
+      type: String,
+      enum: ['NotRequired', 'Pending', 'Paid', 'Failed'],
+      default: 'NotRequired',
+    },
+    registrationPaidAt: Date,
     isActive: {
       type: Boolean,
       default: true,

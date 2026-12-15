@@ -28,7 +28,7 @@ const reviewSchema = new mongoose.Schema(
       min: 1,
       max: 5,
     },
-    comment: String,
+    comment: { type: String, trim: true, maxlength: 2000, default: '' },
     isApproved: {
       type: Boolean,
       default: true,
@@ -44,5 +44,7 @@ const reviewSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+reviewSchema.index({ bookingId: 1 }, { unique: true, name: 'one_review_per_booking' });
 
 export default mongoose.model('Review', reviewSchema);

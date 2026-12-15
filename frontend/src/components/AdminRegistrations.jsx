@@ -96,6 +96,12 @@ export default function AdminRegistrations() {
                     <Detail label="Location" value={record.providerProfile?.location} />
                     <Detail label="Description" value={record.providerProfile?.description} />
                     <Detail label="Listings" value={record.services?.map((service) => `${service.name} (${service.isActive ? 'public' : 'hidden'})`).join(', ')} />
+                    <Detail label="Registration fee status" value={record.providerRegistrationPayment?.paymentStatus || 'Not applicable (legacy registration)'} />
+                    <Detail label="Verified payment amount" value={record.providerRegistrationPayment?.paymentAmount !== undefined ? `₹${record.providerRegistrationPayment.paymentAmount} ${record.providerRegistrationPayment.currency || 'INR'}` : ''} />
+                    <Detail label="Cashfree transaction ID" value={record.providerRegistrationPayment?.transactionId} />
+                    <Detail label="Cashfree payment ID" value={record.providerRegistrationPayment?.cashfreePaymentId} />
+                    <Detail label="Cashfree payment link ID" value={record.providerRegistrationPayment?.cashfreeLinkId} />
+                    <Detail label="Payment verified" value={record.providerRegistrationPayment?.paidAt ? new Date(record.providerRegistrationPayment.paidAt).toLocaleString() : ''} />
                   </>
                 )}
                 {record.accountType === 'hospital' && (
@@ -128,7 +134,7 @@ export default function AdminRegistrations() {
                   </button>
                 ) : (
                   <>
-                    <button type="button" disabled={busyId === record._id} onClick={() => updateStatus(record, 'Approved')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Approve / verify</button>
+                    <button type="button" disabled={busyId === record._id || (record.accountType === 'provider' && record.providerRegistrationPayment?.paymentStatus === 'Pending')} onClick={() => updateStatus(record, 'Approved')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Approve / verify</button>
                     <button type="button" disabled={busyId === record._id} onClick={() => updateStatus(record, 'Rejected')} className="rounded-lg bg-red-800 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Reject</button>
                     <button type="button" disabled={busyId === record._id} onClick={() => updateStatus(record, 'Suspended')} className="rounded-lg bg-slate-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Suspend</button>
                     {record.status === 'Suspended' && <button type="button" disabled={busyId === record._id} onClick={() => updateStatus(record, 'Approved')} className="rounded-lg border border-slate-500 px-3 py-2 text-xs font-bold text-white">Reactivate</button>}

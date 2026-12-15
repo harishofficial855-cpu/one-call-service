@@ -1,11 +1,11 @@
 # One Call Service - Full Stack Web Application
 
-A complete, production-ready MERN stack web application for booking home services online.
+A MERN stack application for discovering and booking home services. Payment and deployment integrations must be configured and verified before production use.
 
 ## 📋 Project Overview
 
 One Call Service is a home services booking platform where:
-- **Customers** can browse, book, and pay for various home services
+- **Customers** can browse services, request bookings, and use cash-on-service payment
 - **Service Providers** can accept bookings and manage their services
 - **Admins** can manage users, services, and view analytics
 
@@ -142,6 +142,52 @@ npm run dev
 ```
 
 The frontend will start at: **http://localhost:5173**
+
+### Provider Registration Payments (Cashfree)
+
+Provider registration requires a server-created ₹1,000 INR Cashfree payment
+link. Copy the Cashfree variables from `backend/.env.example` into the backend
+deployment environment only. Use Cashfree sandbox credentials and
+`CASHFREE_ENVIRONMENT=sandbox` until you have completed a real sandbox checkout
+and verified its signed webhook. Set `CASHFREE_RETURN_URL` to the exact HTTPS
+frontend route `/provider/registration/payment`, and `PUBLIC_API_URL` to the
+HTTPS backend origin. Configure Cashfree to send payment-link webhooks to
+`/api/payments/cashfree/provider-registration/webhook`.
+
+The registration endpoint returns a payment URL, but no provider account is
+marked paid from browser redirects. The status page and signed webhook both
+retrieve the payment link from Cashfree and verify its registration ID, INR
+amount, and paid state before persisting payment. Never use frontend environment
+variables for Cashfree credentials. Live payments are not verified until the
+merchant credentials, webhook delivery, and sandbox/production account settings
+have been tested in the deployment environment.
+
+### Bookings, Provider Requests, and Reviews
+
+Customer bookings use the active service price from MongoDB, require a future
+India Standard Time date and an `HH:mm` time, and are offered only to approved
+providers whose category and service coverage match the requested address.
+Providers accept requests atomically; MongoDB indexes reserve a provider's
+date/time slot and prevent duplicate active requests. Providers progress their
+own accepted bookings through arrival, service start, and completion. Only the
+booking's customer can review a completed service, and each booking has a
+unique review. Public service/provider ratings are calculated from stored
+reviews, not seeded rating fields. Review moderation hides the text without
+changing the rating calculation.
+
+Socket.IO authenticates each connection with the application's JWT and uses
+the same exact allowed frontend origins as the HTTP API. New request/status
+notifications are persisted in MongoDB before being emitted; the provider
+dashboard supports user-enabled browser alerts and sound. Ensure the MongoDB
+deployment permits the partial unique indexes declared by the booking/review
+schemas. If a database already contains duplicate active customer slots,
+reserved provider slots, or multiple reviews per booking, resolve those records
+before enabling the new indexes.
+
+Online payments for customer service bookings are intentionally unavailable
+until a separate verified payment provider flow is configured. Cash on Service
+remains pending until an administrator records collection; client requests
+cannot mark a booking paid.
 
 ## 📱 Features Implemented
 
@@ -386,7 +432,8 @@ web authentication.
 | `PROVIDER_LEAD_EMAIL_NOTIFICATIONS` | Render/backend | Enable email notifications to approved listing owners (`false` by default; requires Resend) |
 | `OPENAI_API_KEY` | Render/backend | AI summaries; optional, disabled when unset |
 | `OPENAI_MODEL` | Render/backend | Model name (defaults to `gpt-4o-mini`) |
-| `FRONTEND_URL` | Render/backend | Production Vercel origin allowed by CORS |
+| `FRONTEND_URL` | Render/backend | Primary frontend origin allowed by CORS |
+| `FRONTEND_URLS` | Render/backend | Optional comma-separated exact extra frontend origins (for example, approved Vercel previews) |
 | `VITE_API_URL` | Vercel/frontend build | Render API URL ending in `/api` |
 | `VITE_GOOGLE_CLIENT_ID` | Vercel/frontend build | Public Google Identity Services web client ID; must match backend |
 | `VITE_GA_MEASUREMENT_ID` | Vercel/frontend build | Optional GA4 measurement ID override (`G-...`); otherwise the existing property is retained |
@@ -426,7 +473,9 @@ them.
 2. Configure `MONGODB_URI`, a new random `JWT_SECRET`, and
    `JWT_EXPIRES_IN=7d` (or `604800` for seven days in seconds),
    `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`,
-   `FRONTEND_URL` (the exact Vercel production origin), and
+   `FRONTEND_URL=https://one-call-service-d3r2.vercel.app` (the exact Vercel
+   production origin), optional `FRONTEND_URLS` (comma-separated approved
+   preview origins), and
    `NODE_ENV=production` in the Render environment. Use your mail provider's
    approved SMTP credentials; never use a personal account password where an
    app password or service credential is supported.

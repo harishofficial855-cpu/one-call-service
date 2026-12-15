@@ -1,265 +1,210 @@
-import { useEffect, useMemo, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import api from '../services/api';
-
-const today = () => new Date().toISOString().slice(0, 10);
-const offsetDate = (days) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+import { Phone, MessageSquare, Sparkles, Filter, Calendar } from 'lucide-react';
 
 export default function AdminLeadAnalytics() {
-  const [from, setFrom] = useState(offsetDate(29));
-  const [to, setTo] = useState(today());
-  const [action, setAction] = useState('');
-  const [location, setLocation] = useState('');
-  const [report, setReport] = useState(null);
-  const [summary, setSummary] = useState('');
-  const [selectedLead, setSelectedLead] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const [data, setData] = useState(null);
+  const [aiSummary, setAiSummary] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [aiLoading, setAiLoading] = useState(false);
   const [error, setError] = useState('');
-  const [summaryError, setSummaryError] = useState('');
-  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [from, setFrom] = useState(() =>
+    new Date(Date.now() - 29 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  );
+  const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10));
 
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError('');
-    api.get('/admin/leads', { params: { from, to, action: action || undefined, location: location || undefined } })
-      .then(({ data }) => { if (active) setReport(data); })
-      .catch((requestError) => {
-        if (active) setError(requestError.response?.data?.message || 'Unable to load lead analytics.');
+    api.get('/admin/leads', { params: { from, to } })
+      .then(({ data: resData }) => {
+        if (active) setData(resData);
       })
-      .finally(() => { if (active) setLoading(false); });
+      .catch((err) => {
+        if (active) setError(err.response?.data?.message || 'Failed to load lead analytics.');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => { active = false; };
-  }, [from, to, action, location]);
+  }, [from, to]);
 
-  const maxServiceCount = useMemo(
-    () => Math.max(1, ...(report?.byService || []).map((item) => item.count)),
-    [report]
-  );
-
-  const loadSummary = async () => {
-    setSummaryLoading(true);
-    setSummaryError('');
-    setSummary('');
-    try {
-      const { data } = await api.get('/admin/leads/summary', { params: { from, to } });
-      setSummary(data.summary);
-    } catch (requestError) {
-      setSummaryError(requestError.response?.data?.message || 'Unable to create the AI lead summary.');
-    } finally {
-      setSummaryLoading(false);
-    }
+  const fetchAiSummary = () => {
+    setAiLoading(true);
+    api.get('/admin/leads/summary', { params: { from, to } })
+      .then(({ data: resData }) => setAiSummary(resData.summary))
+      .catch((err) => alert(err.response?.data?.message || 'Unable to generate AI summary.'))
+      .finally(() => setAiLoading(false));
   };
 
-  const showDetails = async (id) => {
-    try {
-      const { data } = await api.get(`/admin/leads/${id}`);
-      setSelectedLead(data.lead);
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to load lead details.');
-    }
-  };
-
-  const setPeriod = (days) => {
-    setFrom(offsetDate(days - 1));
-    setTo(today());
-  };
+  if (loading) return <p className="text-slate-400 py-8">Loading Smart Lead Analytics...</p>;
+  if (error) return <p className="text-red-400 py-8">{error}</p>;
 
   return (
-    <section aria-label="AI smart lead analytics" className="space-y-6">
-      <header>
-        <h2 className="text-xl font-black text-white">AI SMART LEAD ANALYTICS</h2>
-        <p className="mt-1 text-sm text-slate-400">
-          Records represent button clicks only; they do not confirm a completed call or WhatsApp conversation.
-        </p>
-      </header>
-
-      <div className="card-shadow flex flex-wrap items-end gap-3 p-5">
-        <div>
-          <label htmlFor="lead-from" className="mb-1 block text-xs text-slate-300">From</label>
-          <input id="lead-from" type="date" value={from} onChange={(event) => setFrom(event.target.value)} className="input-field" />
+    <div className="space-y-8">
+      {/* Date Filter Bar */}
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 card-shadow p-5">
+        <div className="flex items-center gap-3">
+          <Calendar className="w-5 h-5 text-amber-400" />
+          <h2 className="text-lg font-bold text-white">AI SMART LEAD ANALYTICS</h2>
         </div>
-        <div>
-          <label htmlFor="lead-to" className="mb-1 block text-xs text-slate-300">To</label>
-          <input id="lead-to" type="date" value={to} onChange={(event) => setTo(event.target.value)} className="input-field" />
-        </div>
-        <div>
-          <label htmlFor="lead-action" className="mb-1 block text-xs text-slate-300">Action</label>
-          <select id="lead-action" value={action} onChange={(event) => setAction(event.target.value)} className="input-field">
-            <option value="">All actions</option>
-            <option value="CALL_CLICK">Call clicks</option>
-            <option value="WHATSAPP_CLICK">WhatsApp clicks</option>
-          </select>
-        </div>
-        <div>
-          <label htmlFor="lead-location" className="mb-1 block text-xs text-slate-300">Location</label>
-          <input id="lead-location" value={location} onChange={(event) => setLocation(event.target.value)} placeholder="Any location" className="input-field" />
-        </div>
-        <div className="flex gap-2">
-          <button type="button" onClick={() => setPeriod(1)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-white">Daily</button>
-          <button type="button" onClick={() => setPeriod(7)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-white">Weekly</button>
-          <button type="button" onClick={() => setPeriod(30)} className="rounded-lg border border-slate-600 px-3 py-2 text-sm text-white">Monthly</button>
+        <div className="flex flex-wrap items-center gap-3">
+          <div>
+            <label className="text-xs text-slate-400 block mb-1">From</label>
+            <input
+              type="date"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+              className="input-field py-1 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs text-slate-400 block mb-1">To</label>
+            <input
+              type="date"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              className="input-field py-1 text-sm"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={fetchAiSummary}
+            disabled={aiLoading}
+            className="mt-5 btn-primary flex items-center gap-2 py-2 px-4 text-xs font-bold bg-purple-600 hover:bg-purple-700"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>{aiLoading ? 'Analyzing...' : 'Generate AI Summary'}</span>
+          </button>
         </div>
       </div>
 
-      {error && <p role="alert" className="text-red-300">{error}</p>}
-      {loading ? <p role="status" className="py-6 text-slate-300">Loading lead analytics...</p> : report && (
-        <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {[
-              ['Call button clicks', report.totals.calls],
-              ['WhatsApp button clicks', report.totals.whatsapp],
-              ['Customer interest events', report.totals.interestEvents],
-            ].map(([label, count]) => (
-              <article key={label} className="card-shadow p-5">
-                <p className="text-sm text-slate-400">{label}</p>
-                <p className="mt-2 text-3xl font-black text-white">{count}</p>
-              </article>
-            ))}
+      {/* Overview Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="card-shadow p-6 border-l-4 border-amber-500">
+          <p className="text-slate-400 text-sm font-semibold">Total Lead Interactions</p>
+          <p className="text-3xl font-black text-white mt-1">{data?.totals?.interestEvents || 0}</p>
+        </div>
+        <div className="card-shadow p-6 border-l-4 border-blue-500">
+          <div className="flex items-center justify-between">
+            <p className="text-slate-400 text-sm font-semibold">Call Clicks</p>
+            <Phone className="w-5 h-5 text-blue-400" />
           </div>
-
-          <div className="grid gap-6 lg:grid-cols-2">
-            <article className="card-shadow p-5">
-              <h3 className="mb-4 font-bold text-white">Popular services</h3>
-              <div className="space-y-3">
-                {report.byService.length ? report.byService.map((item) => (
-                  <div key={item.serviceCategory}>
-                    <div className="mb-1 flex justify-between text-sm text-slate-200">
-                      <span>{item.serviceCategory}</span><strong>{item.count}</strong>
-                    </div>
-                    <div className="h-2 overflow-hidden rounded bg-slate-700">
-                      <div className="h-full rounded bg-blue-500" style={{ width: `${(item.count / maxServiceCount) * 100}%` }} />
-                    </div>
-                  </div>
-                )) : <p className="text-sm text-slate-400">No service interests in this period.</p>}
-              </div>
-            </article>
-
-            <article className="card-shadow p-5">
-              <h3 className="mb-4 font-bold text-white">Interest by location</h3>
-              <div className="grid grid-cols-2 gap-3">
-                {['Warangal', 'Hanamkonda'].map((city) => {
-                  const count = report.byLocation
-                    .filter((item) => item.location.toLowerCase().includes(city.toLowerCase()))
-                    .reduce((sum, item) => sum + item.count, 0);
-                  return (
-                    <div key={city} className="rounded-xl bg-slate-800 p-4">
-                      <p className="text-sm text-slate-400">{city}</p>
-                      <p className="text-2xl font-bold text-white">{count}</p>
-                    </div>
-                  );
-                })}
-              </div>
-              <ul className="mt-4 space-y-2 text-sm text-slate-300">
-                {report.byLocation.slice(0, 10).map((item) => (
-                  <li key={item.location} className="flex justify-between"><span>{item.location}</span><strong>{item.count}</strong></li>
-                ))}
-              </ul>
-            </article>
+          <p className="text-3xl font-black text-blue-400 mt-1">{data?.totals?.calls || 0}</p>
+        </div>
+        <div className="card-shadow p-6 border-l-4 border-emerald-500">
+          <div className="flex items-center justify-between">
+            <p className="text-slate-400 text-sm font-semibold">WhatsApp Clicks</p>
+            <MessageSquare className="w-5 h-5 text-emerald-400" />
           </div>
+          <p className="text-3xl font-black text-emerald-400 mt-1">{data?.totals?.whatsapp || 0}</p>
+        </div>
+      </div>
 
-          <article className="card-shadow overflow-x-auto p-5">
-            <h3 className="mb-4 font-bold text-white">Provider interest</h3>
-            <table className="w-full min-w-[560px] text-left text-sm">
-              <thead className="text-slate-400"><tr>
-                <th className="py-2">Provider</th><th>Service</th><th>Interest clicks</th>
-              </tr></thead>
-              <tbody className="divide-y divide-slate-700">
-                {report.byProvider.map((item) => (
-                  <tr key={`${item.serviceId}-${item.providerName}`} className="text-slate-200">
-                    <td className="py-3">{item.providerName}</td><td>{item.serviceCategory}</td><td>{item.count}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </article>
-
-          <div className="grid gap-6 lg:grid-cols-2">
-            <article className="card-shadow overflow-x-auto p-5">
-              <h3 className="mb-4 font-bold text-white">Daily interaction report (UTC)</h3>
-              <table className="w-full min-w-[420px] text-left text-sm">
-                <thead className="text-slate-400"><tr><th className="py-2">Date</th><th>Total</th><th>Call</th><th>WhatsApp</th></tr></thead>
-                <tbody className="divide-y divide-slate-700">
-                  {report.daily.map((day) => (
-                    <tr key={day.date} className="text-slate-200">
-                      <td className="py-3">{day.date}</td><td>{day.total}</td><td>{day.calls}</td><td>{day.whatsapp}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {!report.daily.length && <p className="pt-3 text-sm text-slate-400">No daily events in this period.</p>}
-            </article>
-            <article className="card-shadow p-5">
-              <h3 className="mb-4 font-bold text-white">Repeated click patterns</h3>
-              <ul className="space-y-3">
-                {report.repeatPatterns.map((pattern) => (
-                  <li key={`${pattern.serviceCategory}-${pattern.providerName}-${pattern.action}`} className="flex items-start justify-between gap-4 border-b border-slate-700 pb-3 text-sm">
-                    <span className="text-slate-200">{pattern.providerName} · {pattern.serviceCategory} · {pattern.action === 'CALL_CLICK' ? 'Call' : 'WhatsApp'}</span>
-                    <strong className="shrink-0 text-amber-300">{pattern.repeatedSessions} sessions / {pattern.clicks} clicks</strong>
-                  </li>
-                ))}
-              </ul>
-              {!report.repeatPatterns.length && <p className="text-sm text-slate-400">No repeat sessions detected.</p>}
-            </article>
+      {/* AI Summary Box if generated */}
+      {aiSummary && (
+        <div className="card-shadow p-6 border border-purple-500/30 bg-purple-950/20">
+          <div className="flex items-center gap-2 text-purple-400 mb-3">
+            <Sparkles className="w-5 h-5" />
+            <h3 className="font-bold text-lg text-white">AI Lead Summary & Key Insights</h3>
           </div>
-
-          <article className="card-shadow p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <h3 className="font-bold text-white">AI lead summary</h3>
-              <button type="button" onClick={loadSummary} disabled={summaryLoading} className="btn-primary px-4 py-2 text-sm">
-                {summaryLoading ? 'Generating...' : 'Generate summary'}
-              </button>
-            </div>
-            {summaryError && <p role="alert" className="mb-3 text-sm text-red-300">{summaryError}</p>}
-            {summary && <p className="whitespace-pre-wrap text-sm leading-6 text-slate-200">{summary}</p>}
-          </article>
-
-          <article className="card-shadow overflow-x-auto p-5">
-            <h3 className="mb-4 font-bold text-white">Recent customer interactions</h3>
-            <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="text-slate-400"><tr>
-                <th className="py-2">Date / time</th><th>Service</th><th>Provider</th><th>Location</th><th>Action</th><th />
-              </tr></thead>
-              <tbody className="divide-y divide-slate-700">
-                {report.recent.map((lead) => (
-                  <tr key={lead._id} className="text-slate-200">
-                    <td className="py-3">{new Date(lead.occurredAt).toLocaleString()}</td>
-                    <td>{lead.serviceCategory}</td><td>{lead.providerName}</td><td>{lead.location || '—'}</td>
-                    <td>{lead.action === 'CALL_CLICK' ? 'Call click' : 'WhatsApp click'}</td>
-                    <td><button type="button" onClick={() => showDetails(lead._id)} className="text-blue-300 underline">Details</button></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!report.recent.length && <p className="pt-3 text-sm text-slate-400">No lead events for this period.</p>}
-          </article>
-        </>
-      )}
-
-      {selectedLead && (
-        <div role="dialog" aria-modal="true" aria-label="Lead event details" className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-          <article className="w-full max-w-lg rounded-2xl bg-slate-800 p-6 text-slate-100">
-            <div className="mb-4 flex justify-between">
-              <h3 className="font-bold">Lead event details</h3>
-              <button type="button" onClick={() => setSelectedLead(null)} aria-label="Close details">✕</button>
-            </div>
-            <dl className="space-y-2 text-sm">
-              <Detail label="Action" value={selectedLead.action} />
-              <Detail label="Service" value={selectedLead.serviceCategory} />
-              <Detail label="Provider" value={selectedLead.providerName} />
-              <Detail label="Location" value={selectedLead.location || 'Not provided'} />
-              <Detail label="Source page" value={selectedLead.sourcePage} />
-              <Detail label="Date" value={new Date(selectedLead.occurredAt).toLocaleString()} />
-              <Detail label="Notification" value={selectedLead.notificationStatus} />
-              <Detail label="Provider email notification" value={selectedLead.providerNotificationStatus} />
-              <Detail label="Session ID" value={selectedLead.sessionId} />
-            </dl>
-            <p className="mt-4 text-xs text-slate-400">A click event does not establish a customer identity or prove a completed conversation.</p>
-          </article>
+          <p className="text-slate-200 text-sm leading-relaxed whitespace-pre-line">{aiSummary}</p>
         </div>
       )}
-    </section>
-  );
-}
 
-function Detail({ label, value }) {
-  return <div className="grid grid-cols-[120px_1fr] gap-3"><dt className="text-slate-400">{label}</dt><dd className="break-all">{value}</dd></div>;
+      {/* Leads by Service Category & Provider */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="card-shadow p-6">
+          <h3 className="text-white font-bold text-base mb-4">Leads by Service Category</h3>
+          {data?.byService?.length > 0 ? (
+            <div className="space-y-3">
+              {data.byService.map((item) => (
+                <div key={item.serviceCategory} className="flex items-center justify-between p-3 rounded-lg bg-slate-800">
+                  <span className="text-slate-200 text-sm font-medium">{item.serviceCategory}</span>
+                  <span className="bg-amber-500/20 text-amber-400 font-bold px-3 py-1 rounded-full text-xs">
+                    {item.count} leads
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-slate-400 text-sm">No leads in selected period.</p>
+          )}
+        </div>
+
+        <div className="card-shadow p-6">
+          <h3 className="text-white font-bold text-base mb-4">Top Lead Destinations by Provider</h3>
+          {data?.byProvider?.length > 0 ? (
+            <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
+              {data.byProvider.map((item, index) => (
+                <div key={index} className="flex items-center justify-between p-3 rounded-lg bg-slate-800">
+                  <div>
+                    <p className="text-white text-sm font-bold">{item.providerName}</p>
+                    <p className="text-xs text-slate-400">{item.serviceCategory}</p>
+                  </div>
+                  <span className="bg-blue-500/20 text-blue-400 font-bold px-3 py-1 rounded-full text-xs">
+                    {item.count} clicks
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-slate-400 text-sm">No provider lead data.</p>
+          )}
+        </div>
+      </div>
+
+      {/* Recent Lead Activity Table */}
+      <div className="card-shadow p-6">
+        <h3 className="text-white font-bold text-base mb-4">Recent Lead Events</h3>
+        {data?.recent?.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-800 text-slate-400 text-xs uppercase border-b border-slate-700">
+                <tr>
+                  <th className="py-3 px-4">Provider / Category</th>
+                  <th className="py-3 px-4">Action</th>
+                  <th className="py-3 px-4">Location</th>
+                  <th className="py-3 px-4">Occurred At</th>
+                  <th className="py-3 px-4">Notification Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800 text-slate-200">
+                {data.recent.map((lead) => (
+                  <tr key={lead._id} className="hover:bg-slate-800/40">
+                    <td className="py-3 px-4">
+                      <p className="font-bold text-white">{lead.providerName}</p>
+                      <p className="text-xs text-slate-400">{lead.serviceCategory}</p>
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
+                        lead.action === 'CALL_CLICK' ? 'bg-blue-500/20 text-blue-400' : 'bg-emerald-500/20 text-emerald-400'
+                      }`}>
+                        {lead.action === 'CALL_CLICK' ? <Phone className="w-3 h-3" /> : <MessageSquare className="w-3 h-3" />}
+                        {lead.action === 'CALL_CLICK' ? 'Call' : 'WhatsApp'}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-slate-300">{lead.location || 'N/A'}</td>
+                    <td className="py-3 px-4 text-slate-400 text-xs">
+                      {new Date(lead.occurredAt).toLocaleString()}
+                    </td>
+                    <td className="py-3 px-4">
+                      <span className={`px-2.5 py-1 rounded-md text-xs font-semibold ${
+                        lead.notificationStatus === 'sent' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-slate-700 text-slate-300'
+                      }`}>
+                        {lead.notificationStatus || 'sent'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p className="text-slate-400 text-sm">No recent leads found.</p>
+        )}
+      </div>
+    </div>
+  );
 }

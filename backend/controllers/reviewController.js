@@ -1,49 +1,27 @@
+import mongoose from 'mongoose';
 import Review from '../models/Review.js';
 import Booking from '../models/Booking.js';
-import Service from '../models/Service.js';
 import Provider from '../models/Provider.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { createNotifications } from '../services/notifications.js';
+import { refreshReviewStats } from '../services/reviewStats.js';
 
 export const createReview = asyncHandler(async (req, res) => {
-  const { bookingId, rating, comment } = req.body;
-
-  if (!bookingId || !rating) {
-    return res.status(400).json({
-      success: false,
-      message: 'Booking ID and rating are required',
-    });
+  const { bookingId, rating, comment = '' } = req.body || {};
+  if (!mongoose.isValidObjectId(bookingId) || !Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return res.status(400).json({ success: false, message: 'Choose a booking and a whole-number rating from 1 to 5.' });
   }
-
-  if (rating < 1 || rating > 5) {
-    return res.status(400).json({
-      success: false,
-      message: 'Rating must be between 1 and 5',
-    });
+  if (typeof comment !== 'string' || comment.trim().length > 2000) {
+    return res.status(400).json({ success: false, message: 'Review text cannot exceed 2,000 characters.' });
   }
 
   const booking = await Booking.findById(bookingId);
-
-  if (!booking) {
-    return res.status(404).json({
-      success: false,
-      message: 'Booking not found',
-    });
+  if (!booking) return res.status(404).json({ success: false, message: 'Booking not found.' });
+  if (booking.customerId.toString() !== req.user.id) {
+    return res.status(403).json({ success: false, message: 'Only the customer on this booking can submit its review.' });
   }
-
-  if (booking.status !== 'Completed') {
-    return res.status(400).json({
-      success: false,
-      message: 'Can only review completed bookings',
-    });
-  }
-
-  // Check if review already exists
-  const existingReview = await Review.findOne({ bookingId });
-  if (existingReview) {
-    return res.status(400).json({
-      success: false,
-      message: 'Review already exists for this booking',
-    });
+  if (booking.status !== 'Completed' || !booking.providerId) {
+    return res.status(409).json({ success: false, message: 'A review is available only after the assigned provider completes the service.' });
   }
 
   const review = new Review({
@@ -52,40 +30,34 @@ export const createReview = asyncHandler(async (req, res) => {
     providerId: booking.providerId,
     serviceId: booking.serviceId,
     rating,
-    comment,
+    comment: comment.trim(),
   });
 
-  await review.save();
+  try {
+    await review.save();
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: 'This completed booking already has a review.' });
+    }
+    throw error;
+  }
 
-  // Update booking review
   booking.rating = rating;
-  booking.review = comment;
+  booking.review = comment.trim();
   await booking.save();
+  await refreshReviewStats(booking.serviceId, booking.providerId);
+  const provider = await Provider.findById(booking.providerId).select('userId');
+  if (provider) {
+    await createNotifications([{
+      userId: provider.userId,
+      type: 'New Review',
+      title: 'New customer review',
+      message: `A customer left a ${rating}-star review for booking ${booking.bookingId}.`,
+      bookingId: booking._id,
+    }]);
+  }
 
-  // Update service rating
-  const reviews = await Review.find({ serviceId: booking.serviceId });
-  const avgRating =
-    reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
-
-  await Service.findByIdAndUpdate(booking.serviceId, {
-    rating: avgRating,
-    reviewCount: reviews.length,
-  });
-
-  // Update provider rating
-  const providerReviews = await Review.find({
-    providerId: booking.providerId,
-  });
-  const providerAvgRating =
-    providerReviews.reduce((sum, r) => sum + r.rating, 0) /
-    providerReviews.length;
-
-  await Provider.findByIdAndUpdate(booking.providerId, {
-    rating: providerAvgRating,
-    reviewCount: providerReviews.length,
-  });
-
-  res.status(201).json({
+  return res.status(201).json({
     success: true,
     message: 'Review created successfully',
     review,
@@ -100,12 +72,19 @@ export const getReviewsByService = asyncHandler(async (req, res) => {
     isApproved: true,
   })
     .populate('customerId', 'name profilePhoto')
+    .populate('bookingId', 'bookingId completedAt status customerId providerId serviceId')
     .sort({ createdAt: -1 });
+  const verifiedReviews = reviews.filter((review) => (
+    review.bookingId?.status === 'Completed' &&
+    String(review.bookingId.customerId) === String(review.customerId?._id) &&
+    String(review.bookingId.providerId) === String(review.providerId) &&
+    String(review.bookingId.serviceId) === String(review.serviceId)
+  ));
 
   res.status(200).json({
     success: true,
-    count: reviews.length,
-    reviews,
+    count: verifiedReviews.length,
+    reviews: verifiedReviews,
   });
 });
 
@@ -117,12 +96,19 @@ export const getReviewsByProvider = asyncHandler(async (req, res) => {
     isApproved: true,
   })
     .populate('customerId', 'name profilePhoto')
+    .populate('bookingId', 'bookingId completedAt status customerId providerId serviceId')
     .sort({ createdAt: -1 });
+  const verifiedReviews = reviews.filter((review) => (
+    review.bookingId?.status === 'Completed' &&
+    String(review.bookingId.customerId) === String(review.customerId?._id) &&
+    String(review.bookingId.providerId) === String(review.providerId) &&
+    String(review.bookingId.serviceId) === String(review.serviceId)
+  ));
 
   res.status(200).json({
     success: true,
-    count: reviews.length,
-    reviews,
+    count: verifiedReviews.length,
+    reviews: verifiedReviews,
   });
 });
 
@@ -130,7 +116,8 @@ export const getAllReviews = asyncHandler(async (req, res) => {
   const reviews = await Review.find()
     .populate('customerId', 'name')
     .populate('serviceId', 'name')
-    .populate('providerId', 'name')
+    .populate({ path: 'providerId', populate: { path: 'userId', select: 'name' } })
+    .populate('bookingId', 'bookingId completedAt status')
     .sort({ createdAt: -1 });
 
   res.status(200).json({
@@ -156,6 +143,8 @@ export const approveReview = asyncHandler(async (req, res) => {
     });
   }
 
+  await refreshReviewStats(review.serviceId, review.providerId);
+
   res.status(200).json({
     success: true,
     message: 'Review approved',
@@ -166,7 +155,7 @@ export const approveReview = asyncHandler(async (req, res) => {
 export const deleteReview = asyncHandler(async (req, res) => {
   const { id } = req.params;
 
-  const review = await Review.findByIdAndDelete(id);
+  const review = await Review.findByIdAndUpdate(id, { isApproved: false }, { new: true });
 
   if (!review) {
     return res.status(404).json({
@@ -175,8 +164,11 @@ export const deleteReview = asyncHandler(async (req, res) => {
     });
   }
 
+  await refreshReviewStats(review.serviceId, review.providerId);
+
   res.status(200).json({
     success: true,
-    message: 'Review deleted',
+    message: 'Review moderated and hidden from public listings.',
+    review,
   });
 });

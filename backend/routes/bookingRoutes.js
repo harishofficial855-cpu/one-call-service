@@ -11,11 +11,11 @@ import { authMiddleware, roleMiddleware } from '../middleware/auth.js';
 
 const router = express.Router();
 
-router.post('/', authMiddleware, createBooking);
-router.get('/my-bookings', authMiddleware, getMyBookings);
+router.post('/', authMiddleware, roleMiddleware('customer'), createBooking);
+router.get('/my-bookings', authMiddleware, roleMiddleware('customer'), getMyBookings);
 router.get('/:id', authMiddleware, getBookingById);
-router.put('/:id/status', authMiddleware, updateBookingStatus);
-router.put('/:id/cancel', authMiddleware, cancelBooking);
+router.put('/:id/status', authMiddleware, roleMiddleware('admin'), updateBookingStatus);
+router.put('/:id/cancel', authMiddleware, roleMiddleware('customer', 'admin'), cancelBooking);
 router.get('/', authMiddleware, roleMiddleware('admin'), getAllBookings);
 
 export default router;

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
-  Home, LayoutGrid, Menu, MoreHorizontal, Search, UserCircle,
+  Home, LayoutGrid, Menu, Search, UserCircle,
   ClipboardList, Bell, LogOut, X, Briefcase, Settings, MapPin,
 } from 'lucide-react';
 import api from '../services/api';
 import { useAuthStore, useNotificationStore } from '../store';
+import { connectRealtime } from '../services/realtime';
 
 const navLinks = [
   ['/services', 'Services'],
@@ -37,7 +38,7 @@ function MobileNavigation({ user, unreadCount }) {
     { to: '/services', label: 'Services', icon: LayoutGrid },
     { to: bookingsPath, label: 'Bookings', icon: ClipboardList },
     { to: '/notifications', label: 'Notifications', icon: Bell },
-    { to: '/offers', label: 'More', icon: MoreHorizontal },
+    { to: DashboardLink({ user }), label: 'Profile', icon: UserCircle },
   ];
 
   return (
@@ -49,7 +50,7 @@ function MobileNavigation({ user, unreadCount }) {
             to={to}
             end={end}
             aria-label={label}
-            className={({ isActive }) => `flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold transition ${isActive ? 'text-blue-700' : 'text-slate-500 hover:text-blue-700'}`}
+            className={({ isActive }) => `flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold transition ${isActive ? 'bg-[#FFF6D6] text-[#123C78]' : 'text-slate-500 hover:text-[#123C78]'}`}
           >
             <span className="relative">
               <Icon className="h-5 w-5" aria-hidden="true" />
@@ -73,7 +74,7 @@ export default function Navbar() {
   const [locationLoading, setLocationLoading] = useState(false);
   const [locationError, setLocationError] = useState('');
   const { user, logout, updateUser } = useAuthStore();
-  const { unreadCount, setUnreadCount } = useNotificationStore();
+  const { unreadCount, setUnreadCount, addNotification } = useNotificationStore();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const dashboardPath = DashboardLink({ user });
@@ -211,6 +212,14 @@ export default function Navbar() {
       });
     return () => { active = false; };
   }, [user, pathname, setUnreadCount]);
+
+  React.useEffect(() => {
+    if (!user) return undefined;
+    const socket = connectRealtime();
+    if (!socket) return undefined;
+    socket.on('notification:new', addNotification);
+    return () => socket.disconnect();
+  }, [user, addNotification]);
 
   const submitSearch = (event) => {
     event.preventDefault();

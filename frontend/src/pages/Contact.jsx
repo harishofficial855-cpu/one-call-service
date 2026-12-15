@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { Mail, Phone, MapPin, User } from 'lucide-react';
-import FounderImage from '../components/FounderImage';
+import { Mail, Phone, MapPin } from 'lucide-react';
 
 export default function Contact() {
   const [formData, setFormData] = useState({ name: '', phone: '', email: '', subject: '', message: '' });
@@ -33,25 +32,6 @@ export default function Contact() {
 
           {/* Contact Info */}
           <div className="space-y-4">
-
-            {/* Founder Card */}
-            <div className="card-shadow p-6">
-              <h3 className="text-white font-bold text-lg mb-4 flex items-center space-x-2">
-                <User className="w-5 h-5 text-amber-400" />
-                <span>Our Founder</span>
-              </h3>
-              <div className="flex items-center space-x-4">
-                <FounderImage
-                  alt="Golanakonda Harish"
-                  className="aspect-square h-16 w-16 flex-shrink-0 rounded-full border-2 border-amber-400 object-cover"
-                />
-                <div>
-                  <p className="text-white font-bold">Golanakonda Harish</p>
-                  <p className="text-amber-400 text-sm font-semibold">Founder & CEO</p>
-                  <p className="text-slate-400 text-xs mt-1">One Call Service</p>
-                </div>
-              </div>
-            </div>
 
             <div className="card-shadow p-6">
               <Phone className="w-8 h-8 text-amber-400 mb-3" />

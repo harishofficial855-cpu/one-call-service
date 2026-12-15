@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import api from '../services/api';
-import { useAuthStore } from '../store';
 
 const SERVICE_CATEGORIES = [
   'Haircut', 'Women Haircut', 'Plumber', 'Electrician', 'Water Tank Cleaning',
@@ -18,8 +17,6 @@ export default function ProviderRegistration() {
   const [form, setForm] = useState(INITIAL);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const navigate = useNavigate();
-  const login = useAuthStore((state) => state.login);
   const update = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
 
   const submit = async (event) => {
@@ -30,8 +27,7 @@ export default function ProviderRegistration() {
     setLoading(true);
     try {
       const { data } = await api.post('/auth/provider/register', form);
-      login(data.user, data.token);
-      navigate('/provider/dashboard', { replace: true });
+      window.location.assign(data.payment.paymentUrl);
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Provider registration failed.');
     } finally {
@@ -45,7 +41,7 @@ export default function ProviderRegistration() {
         <div className="mb-7 text-center">
           <img src="/logo.png" alt="One Call Service" className="mx-auto mb-3 h-14 w-14 rounded-xl object-contain" />
           <h1 className="text-3xl font-black text-blue-950">Service Provider Registration</h1>
-          <p className="mt-2 text-sm text-slate-500">Your listing will be visible after admin approval.</p>
+          <p className="mt-2 text-sm text-slate-500">Pay the ₹1,000 registration fee securely. Your listing remains hidden until payment verification and admin approval.</p>
         </div>
         {error && <p role="alert" className="mb-5 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
         <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
@@ -68,7 +64,7 @@ export default function ProviderRegistration() {
             Description
             <textarea name="description" rows={4} maxLength={2000} required value={form.description} onChange={update} className="input-field mt-1.5" />
           </label>
-          <button type="submit" disabled={loading} className="btn-primary py-3 sm:col-span-2">{loading ? 'Submitting...' : 'Submit for Approval'}</button>
+          <button type="submit" disabled={loading} className="btn-primary py-3 sm:col-span-2">{loading ? 'Creating secure payment link...' : 'Continue to ₹1,000 payment'}</button>
         </form>
         <p className="mt-6 text-center text-sm text-slate-600">
           Already registered? <Link to="/provider/login" className="font-bold text-blue-700">Provider login</Link>

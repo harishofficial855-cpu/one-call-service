@@ -1,5 +1,12 @@
+import mongoose from 'mongoose';
 import Provider, { PROVIDER_SERVICE_CATEGORIES } from '../models/Provider.js';
 import Booking from '../models/Booking.js';
+import User from '../models/User.js';
+import { getProviderReviewStats } from '../services/reviewStats.js';
+import { createNotifications } from '../services/notifications.js';
+import { CashfreeApiError, CashfreeConfigurationError, PROVIDER_REGISTRATION_FEE } from '../services/cashfree.js';
+import { createProviderRegistrationPayment } from '../services/providerRegistrationPayment.js';
+import { isProviderRegistrationPaymentSatisfied } from '../services/providerPaymentEligibility.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
 export const createProviderProfile = asyncHandler(async (req, res) => {
@@ -34,22 +41,56 @@ export const createProviderProfile = asyncHandler(async (req, res) => {
     });
   }
 
+  const user = await User.findById(req.user.id).select('name phone email');
+  if (!user) {
+    return res.status(404).json({ success: false, message: 'Provider account not found.' });
+  }
+
   const provider = new Provider({
-    userId: req.user.id,
+    userId: user._id,
     serviceCategory,
     experience,
     specialization,
     location,
     serviceLocations: serviceLocations || [location],
     availability,
+    registrationPaymentStatus: 'Pending',
   });
+  let registration;
+  let paymentLink;
+  try {
+    await provider.save();
+    ({ registration, paymentLink } = await createProviderRegistrationPayment({
+      userId: user._id,
+      providerId: provider._id,
+      customer: user,
+    }));
+  } catch (error) {
+    await Provider.deleteOne({ _id: provider._id });
+    if (error instanceof CashfreeConfigurationError || error instanceof CashfreeApiError) {
+      return res.status(error.statusCode).json({ success: false, message: error.message });
+    }
+    throw error;
+  }
 
-  await provider.save();
+  const admins = await User.find({ role: 'admin', isActive: true }).select('_id');
+  await createNotifications(admins.map(({ _id }) => ({
+    userId: _id,
+    type: 'Provider Registration',
+    title: 'New provider registration',
+    message: `${user.name} registered for ${serviceCategory}; payment is pending verification.`,
+  })));
 
-  res.status(201).json({
+  return res.status(201).json({
     success: true,
-    message: 'Provider profile created successfully',
+    message: 'Continue to Cashfree to pay the ₹1,000 provider registration fee. Admin approval follows payment verification.',
     provider,
+    payment: {
+      amount: PROVIDER_REGISTRATION_FEE,
+      currency: 'INR',
+      status: registration.paymentStatus,
+      paymentUrl: paymentLink.paymentUrl,
+    },
   });
 });
 
@@ -63,16 +104,20 @@ export const getProviderProfile = asyncHandler(async (req, res) => {
     });
   }
 
+  const stats = await getProviderReviewStats([provider._id]);
   res.status(200).json({
     success: true,
-    provider,
+    provider: {
+      ...provider.toObject(),
+      ...(stats.get(String(provider._id)) || { rating: 0, reviewCount: 0 }),
+    },
   });
 });
 
 export const getProviderById = asyncHandler(async (req, res) => {
   const { id } = req.params;
 
-  const provider = await Provider.findById(id).populate('userId', 'name phone email profilePhoto');
+  const provider = await Provider.findById(id).populate('userId', 'name phone email profilePhoto').lean();
 
   if (!provider) {
     return res.status(404).json({
@@ -81,9 +126,13 @@ export const getProviderById = asyncHandler(async (req, res) => {
     });
   }
 
+  const stats = await getProviderReviewStats([provider._id]);
   res.status(200).json({
     success: true,
-    provider,
+    provider: {
+      ...provider,
+      ...(stats.get(String(provider._id)) || { rating: 0, reviewCount: 0 }),
+    },
   });
 });
 
@@ -150,26 +199,52 @@ export const getProviderBookings = asyncHandler(async (req, res) => {
     });
   }
 
-  let filter = { providerId: provider._id };
-
-  if (status) {
-    filter.status = status;
+  if (!provider.isActive || !provider.isVerified || !isProviderRegistrationPaymentSatisfied(provider)) {
+    return res.status(403).json({ success: false, message: 'Provider account is not approved for booking requests.' });
   }
+
+  const filter = {
+    $or: [
+      { providerId: provider._id },
+      {
+        status: 'Pending',
+        eligibleProviderIds: provider._id,
+        rejectedProviderIds: { $ne: provider._id },
+      },
+    ],
+  };
+  if (status) filter.status = status;
 
   const bookings = await Booking.find(filter)
     .populate('customerId', 'name phone email address')
     .populate('serviceId', 'name category')
-    .sort({ createdAt: -1 });
+    .sort({ createdAt: -1 })
+    .lean();
+  const safeBookings = bookings.map((booking) => {
+    if (String(booking.providerId || '') === String(provider._id)) return booking;
+    if (booking.customerId) {
+      delete booking.customerId.phone;
+      delete booking.customerId.email;
+    }
+    if (booking.customerDetails) {
+      delete booking.customerDetails.phone;
+      delete booking.customerDetails.email;
+    }
+    return booking;
+  });
 
   res.status(200).json({
     success: true,
-    count: bookings.length,
-    bookings,
+    count: safeBookings.length,
+    bookings: safeBookings,
   });
 });
 
 export const acceptBooking = asyncHandler(async (req, res) => {
   const { bookingId } = req.body;
+  if (!mongoose.isValidObjectId(bookingId)) {
+    return res.status(400).json({ success: false, message: 'A valid booking ID is required.' });
+  }
 
   const provider = await Provider.findOne({ userId: req.user.id });
 
@@ -180,26 +255,39 @@ export const acceptBooking = asyncHandler(async (req, res) => {
     });
   }
 
-  const booking = await Booking.findById(bookingId);
+  if (!provider.isActive || !provider.isVerified || !isProviderRegistrationPaymentSatisfied(provider)) {
+    return res.status(403).json({ success: false, message: 'Provider account is not approved to accept bookings.' });
+  }
 
+  let booking;
+  try {
+    booking = await Booking.findOneAndUpdate(
+      {
+        _id: bookingId,
+        status: 'Pending',
+        providerId: null,
+        eligibleProviderIds: provider._id,
+        rejectedProviderIds: { $ne: provider._id },
+      },
+      { $set: { providerId: provider._id, status: 'Provider Assigned', slotReserved: true } },
+      { new: true, runValidators: true }
+    );
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: 'That provider time slot has already been accepted.' });
+    }
+    throw error;
+  }
   if (!booking) {
-    return res.status(404).json({
-      success: false,
-      message: 'Booking not found',
-    });
+    return res.status(409).json({ success: false, message: 'This request is no longer available to accept.' });
   }
-
-  if (booking.status !== 'Pending' && booking.status !== 'Confirmed') {
-    return res.status(400).json({
-      success: false,
-      message: 'Booking cannot be accepted in current status',
-    });
-  }
-
-  booking.providerId = provider._id;
-  booking.status = 'Provider Assigned';
-
-  await booking.save();
+  await createNotifications([{
+    userId: booking.customerId,
+    type: 'Booking Confirmed',
+    title: 'Provider accepted your request',
+    message: `A provider accepted booking ${booking.bookingId}.`,
+    bookingId: booking._id,
+  }]);
 
   res.status(200).json({
     success: true,
@@ -210,26 +298,99 @@ export const acceptBooking = asyncHandler(async (req, res) => {
 
 export const rejectBooking = asyncHandler(async (req, res) => {
   const { bookingId } = req.body;
-
-  const booking = await Booking.findById(bookingId);
-
-  if (!booking) {
-    return res.status(404).json({
-      success: false,
-      message: 'Booking not found',
-    });
+  if (!mongoose.isValidObjectId(bookingId)) {
+    return res.status(400).json({ success: false, message: 'A valid booking ID is required.' });
   }
 
-  booking.providerId = null;
-  booking.status = 'Pending';
+  const provider = await Provider.findOne({ userId: req.user.id });
+  if (!provider) return res.status(404).json({ success: false, message: 'Provider profile not found.' });
+  if (!provider.isActive || !provider.isVerified || !isProviderRegistrationPaymentSatisfied(provider)) {
+    return res.status(403).json({ success: false, message: 'Provider account is not approved to manage bookings.' });
+  }
 
-  await booking.save();
+  const existing = await Booking.findById(bookingId);
+  const isPendingRequest = existing?.status === 'Pending' &&
+    (existing.eligibleProviderIds || []).some((id) => String(id) === String(provider._id));
+  const isAssignedRequest = existing?.providerId &&
+    String(existing.providerId) === String(provider._id) &&
+    existing.status === 'Provider Assigned';
+  if (!existing) {
+    return res.status(404).json({ success: false, message: 'Booking not found.' });
+  }
+  if (!isPendingRequest && !isAssignedRequest) {
+    return res.status(409).json({ success: false, message: 'This request cannot be rejected in its current state.' });
+  }
 
-  res.status(200).json({
+  const filter = isPendingRequest
+    ? { _id: bookingId, status: 'Pending', eligibleProviderIds: provider._id, rejectedProviderIds: { $ne: provider._id } }
+    : { _id: bookingId, providerId: provider._id, status: 'Provider Assigned' };
+  const update = isPendingRequest
+    ? { $addToSet: { rejectedProviderIds: provider._id } }
+    : {
+      $set: { providerId: null, status: 'Pending', slotReserved: false },
+      $addToSet: { rejectedProviderIds: provider._id },
+    };
+  const booking = await Booking.findOneAndUpdate(filter, update, { new: true, runValidators: true });
+  if (!booking) {
+    return res.status(409).json({ success: false, message: 'This request was already updated.' });
+  }
+
+  await createNotifications([{
+    userId: booking.customerId,
+    type: 'Provider Rejected',
+    title: 'Provider declined your request',
+    message: `A provider declined booking ${booking.bookingId}. Your request remains open for other eligible providers.`,
+    bookingId: booking._id,
+  }]);
+
+  return res.status(200).json({
     success: true,
     message: 'Booking rejected',
     booking,
   });
+});
+
+export const updateProviderBookingStatus = asyncHandler(async (req, res) => {
+  const { bookingId } = req.params;
+  const { status } = req.body || {};
+  if (!mongoose.isValidObjectId(bookingId)) {
+    return res.status(400).json({ success: false, message: 'Booking ID is invalid.' });
+  }
+  const transitions = {
+    'On The Way': { from: 'Provider Assigned', notificationType: 'Provider On The Way', title: 'Provider is on the way' },
+    'Service Started': { from: 'On The Way', notificationType: 'Service Started', title: 'Service started' },
+    Completed: { from: 'Service Started', notificationType: 'Service Completed', title: 'Service completed' },
+  };
+  const transition = transitions[status];
+  if (!transition) return res.status(400).json({ success: false, message: 'Select a valid next booking status.' });
+
+  const provider = await Provider.findOne({ userId: req.user.id });
+  if (!provider) return res.status(404).json({ success: false, message: 'Provider profile not found.' });
+  if (!provider.isActive || !provider.isVerified || !isProviderRegistrationPaymentSatisfied(provider)) {
+    return res.status(403).json({ success: false, message: 'Provider account is not approved to update bookings.' });
+  }
+
+  const update = { status };
+  if (status === 'Completed') {
+    update.completedAt = new Date();
+    update.activeSlot = false;
+    update.slotReserved = false;
+  }
+  const booking = await Booking.findOneAndUpdate(
+    { _id: bookingId, providerId: provider._id, status: transition.from },
+    { $set: update },
+    { new: true, runValidators: true }
+  );
+  if (!booking) return res.status(409).json({ success: false, message: 'Booking ownership or status has changed.' });
+
+  await createNotifications([{
+    userId: booking.customerId,
+    type: transition.notificationType,
+    title: transition.title,
+    message: `Booking ${booking.bookingId} status: ${status}.`,
+    bookingId: booking._id,
+  }]);
+  return res.status(200).json({ success: true, message: 'Booking status updated.', booking });
 });
 
 export const getAllProviders = asyncHandler(async (req, res) => {
@@ -247,11 +408,16 @@ export const getAllProviders = asyncHandler(async (req, res) => {
 
   const providers = await Provider.find(filter)
     .populate('userId', 'name phone email profilePhoto')
-    .sort({ rating: -1 });
+    .lean();
+  const stats = await getProviderReviewStats(providers.map((provider) => provider._id));
+  const reviewedProviders = providers.map((provider) => ({
+    ...provider,
+    ...(stats.get(String(provider._id)) || { rating: 0, reviewCount: 0 }),
+  })).sort((left, right) => right.rating - left.rating);
 
   res.status(200).json({
     success: true,
-    count: providers.length,
-    providers,
+    count: reviewedProviders.length,
+    providers: reviewedProviders,
   });
 });

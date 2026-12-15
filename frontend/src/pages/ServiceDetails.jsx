@@ -148,6 +148,10 @@ export default function ServiceDetails() {
                     {review.rating > 0 && <p className="flex items-center gap-1 text-sm font-semibold text-slate-700"><Star className="h-4 w-4 fill-amber-400 text-amber-400" />{review.rating}</p>}
                   </div>
                   {review.comment && <p className="mt-3 text-sm leading-6 text-slate-600">{review.comment}</p>}
+                  <p className="mt-3 text-xs font-semibold text-emerald-700">
+                    Verified completed service
+                    {review.bookingId?.completedAt && ` · ${new Date(review.bookingId.completedAt).toLocaleDateString()}`}
+                  </p>
                 </article>
               ))}
             </div>

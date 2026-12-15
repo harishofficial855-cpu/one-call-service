@@ -1,13 +1,11 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
-  LOCAL_BUSINESS_SCHEMA,
-  SERVICE_AREAS,
-  SITE_URL,
-} from '../src/seo/servicePages.js';
+import { loadEnv } from 'vite';
+import { SERVICE_AREAS, SITE_URL } from '../src/seo/servicePages.js';
 
 const frontendRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const viteEnv = loadEnv('production', frontendRoot, 'VITE_');
 const outputDirectory = resolve(frontendRoot, 'dist');
 const indexPath = resolve(outputDirectory, 'index.html');
 const indexTemplate = await readFile(indexPath, 'utf8');
@@ -61,7 +59,7 @@ function setHeadMetadata(html, page) {
   result = setMeta(result, 'name', 'twitter:description', page.description);
   result = setCanonical(result, canonical);
 
-  const verification = process.env.VITE_GOOGLE_SITE_VERIFICATION;
+  const verification = process.env.VITE_GOOGLE_SITE_VERIFICATION || viteEnv.VITE_GOOGLE_SITE_VERIFICATION;
   if (verification) {
     result = setMeta(result, 'name', 'google-site-verification', verification);
   }
@@ -131,9 +129,10 @@ const publicPaths = [
   ...SERVICE_AREAS.map((page) => page.path),
 ];
 
-if (process.env.VITE_API_URL) {
+const apiBaseUrl = process.env.VITE_API_URL || viteEnv.VITE_API_URL;
+if (apiBaseUrl) {
   try {
-    const apiUrl = process.env.VITE_API_URL.replace(/\/+$/, '');
+    const apiUrl = apiBaseUrl.replace(/\/+$/, '');
     const response = await fetch(`${apiUrl}/services`, { signal: AbortSignal.timeout(20000) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
@@ -158,3 +157,4 @@ const sitemap = [
   '',
 ].join('\n');
 await writeFile(resolve(outputDirectory, 'sitemap.xml'), sitemap);
+console.log(`✓ Generated ${SERVICE_AREAS.length} service-area pages and sitemap.xml.`);
