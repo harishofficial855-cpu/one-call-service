@@ -1,44 +1,64 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import { useAuthStore } from './store';
 
-import Home from './pages/Home';
-import Services from './pages/Services';
-import ServiceDetails from './pages/ServiceDetails';
-import PortalLogin from './pages/PortalLogin';
-import LoginSelection from './pages/LoginSelection';
-import CustomerRegistration from './pages/CustomerRegistration';
-import ProviderRegistration from './pages/ProviderRegistration';
-import ProviderRegistrationPayment from './pages/ProviderRegistrationPayment';
-import DoctorAuth from './pages/DoctorAuth';
-import DoctorDashboard from './pages/DoctorDashboard';
-import Doctors from './pages/Doctors';
-import { RequestPasswordReset, ResetCustomerPassword } from './pages/CustomerPasswordReset';
-import CustomerDashboard from './pages/CustomerDashboard';
-import MyBookings from './pages/MyBookings';
-import Booking from './pages/Booking';
-import BookingConfirmation from './pages/BookingConfirmation';
-import Notifications from './pages/Notifications';
-import ProviderDashboard from './pages/ProviderDashboard';
-import AdminDashboard from './pages/AdminDashboard';
-import AdminLogin from './pages/AdminLogin';
-import AdminPasswordReset from './pages/AdminPasswordReset';
-import Offers from './pages/Offers';
-import About from './pages/About';
-import Contact from './pages/Contact';
-import NotFound from './pages/NotFound';
-
+// Always-loaded layout components (small, needed on every page)
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import AIChatbot from './components/AIChatbot';
 import AnalyticsTracker from './components/AnalyticsTracker';
 import PageMetadata from './seo/PageMetadata';
-import ServiceAreaPage from './pages/ServiceAreaPage';
-import HospitalPortal from './pages/HospitalPortal';
-import HospitalAuth from './pages/HospitalAuth';
-import HospitalServiceProviderRegistration from './pages/HospitalServiceProviderRegistration';
 import { getHospitalToken } from './services/hospitalSession';
+
+// Lazy-loaded pages — each becomes its own chunk
+const Home = lazy(() => import('./pages/Home'));
+const Services = lazy(() => import('./pages/Services'));
+const ServiceDetails = lazy(() => import('./pages/ServiceDetails'));
+const ServiceAreaPage = lazy(() => import('./pages/ServiceAreaPage'));
+const Doctors = lazy(() => import('./pages/Doctors'));
+const Offers = lazy(() => import('./pages/Offers'));
+const About = lazy(() => import('./pages/About'));
+const Contact = lazy(() => import('./pages/Contact'));
+
+const PortalLogin = lazy(() => import('./pages/PortalLogin'));
+const LoginSelection = lazy(() => import('./pages/LoginSelection'));
+const CustomerRegistration = lazy(() => import('./pages/CustomerRegistration'));
+const ProviderRegistration = lazy(() => import('./pages/ProviderRegistration'));
+const ProviderRegistrationPayment = lazy(() => import('./pages/ProviderRegistrationPayment'));
+const DoctorAuth = lazy(() => import('./pages/DoctorAuth'));
+const DoctorDashboard = lazy(() => import('./pages/DoctorDashboard'));
+
+const CustomerDashboard = lazy(() => import('./pages/CustomerDashboard'));
+const MyBookings = lazy(() => import('./pages/MyBookings'));
+const Booking = lazy(() => import('./pages/Booking'));
+const BookingConfirmation = lazy(() => import('./pages/BookingConfirmation'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+
+const ProviderDashboard = lazy(() => import('./pages/ProviderDashboard'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const AdminLogin = lazy(() => import('./pages/AdminLogin'));
+const AdminPasswordReset = lazy(() => import('./pages/AdminPasswordReset'));
+
+const HospitalPortal = lazy(() => import('./pages/HospitalPortal'));
+const HospitalAuth = lazy(() => import('./pages/HospitalAuth'));
+const HospitalServiceProviderRegistration = lazy(() => import('./pages/HospitalServiceProviderRegistration'));
+
+const NotFound = lazy(() => import('./pages/NotFound'));
+
+// Named exports from CustomerPasswordReset need special handling
+const LazyRequestPasswordReset = lazy(() =>
+  import('./pages/CustomerPasswordReset').then((m) => ({ default: m.RequestPasswordReset }))
+);
+const LazyResetCustomerPassword = lazy(() =>
+  import('./pages/CustomerPasswordReset').then((m) => ({ default: m.ResetCustomerPassword }))
+);
+
+const PageLoader = () => (
+  <div className="flex items-center justify-center min-h-[60vh]">
+    <div className="w-8 h-8 border-4 border-amber-400 border-t-transparent rounded-full animate-spin" />
+  </div>
+);
 
 const ProtectedRoute = ({ children, requiredRole }) => {
   const user = useAuthStore((state) => state.user);
@@ -91,61 +111,63 @@ function AppLayout({ user }) {
       <div className="flex flex-col min-h-screen">
         {!hospitalPortal && <Navbar />}
         <main className={hospitalPortal ? 'flex-grow' : 'flex-grow pb-20 md:pb-0'}>
-          <Routes>
-            {/* Public */}
-            <Route path="/" element={<HomeRoute />} />
-            <Route path="/services" element={<Services />} />
-            <Route path="/doctors" element={<Doctors />} />
-            <Route path="/forgot-password" element={<RequestPasswordReset />} />
-            <Route path="/reset-password/:token" element={<ResetCustomerPassword />} />
-            <Route path="/local-services/:slug" element={<ServiceAreaPage />} />
-            <Route path="/services/:id" element={<ServiceDetails />} />
-            <Route path="/booking" element={<ProtectedRoute requiredRole="customer"><Booking /></ProtectedRoute>} />
-            <Route path="/booking/confirmation/:bookingId" element={<ProtectedRoute requiredRole="customer"><BookingConfirmation /></ProtectedRoute>} />
-            <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
-            <Route path="/offers" element={<Offers />} />
-            <Route path="/about" element={<About />} />
-            <Route path="/contact" element={<Contact />} />
-            <Route path="/login" element={<LoginSelection />} />
-            <Route path="/register-provider" element={<ProviderRegistration />} />
-            <Route path="/provider/register" element={<ProviderRegistration />} />
-            <Route path="/provider/registration/payment" element={<ProviderRegistrationPayment />} />
+          <Suspense fallback={<PageLoader />}>
+            <Routes>
+              {/* Public */}
+              <Route path="/" element={<HomeRoute />} />
+              <Route path="/services" element={<Services />} />
+              <Route path="/doctors" element={<Doctors />} />
+              <Route path="/forgot-password" element={<LazyRequestPasswordReset />} />
+              <Route path="/reset-password/:token" element={<LazyResetCustomerPassword />} />
+              <Route path="/local-services/:slug" element={<ServiceAreaPage />} />
+              <Route path="/services/:id" element={<ServiceDetails />} />
+              <Route path="/booking" element={<ProtectedRoute requiredRole="customer"><Booking /></ProtectedRoute>} />
+              <Route path="/booking/confirmation/:bookingId" element={<ProtectedRoute requiredRole="customer"><BookingConfirmation /></ProtectedRoute>} />
+              <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
+              <Route path="/offers" element={<Offers />} />
+              <Route path="/about" element={<About />} />
+              <Route path="/contact" element={<Contact />} />
+              <Route path="/login" element={<LoginSelection />} />
+              <Route path="/register-provider" element={<ProviderRegistration />} />
+              <Route path="/provider/register" element={<ProviderRegistration />} />
+              <Route path="/provider/registration/payment" element={<ProviderRegistrationPayment />} />
 
-            {/* Separate hospital portal and authentication */}
-            <Route path="/hospital" element={<HospitalPortal />} />
-            <Route path="/hospital/login" element={<HospitalAuth />} />
-            <Route path="/hospital/register" element={<HospitalAuth />} />
-            <Route path="/hospital/provider-register" element={<HospitalServiceProviderRegistration />} />
-            <Route path="/hospital/requests" element={<Navigate to="/hospital" replace />} />
-            <Route path="/hospital/profile" element={<HospitalProtectedRoute><HospitalPortal /></HospitalProtectedRoute>} />
+              {/* Hospital portal */}
+              <Route path="/hospital" element={<HospitalPortal />} />
+              <Route path="/hospital/login" element={<HospitalAuth />} />
+              <Route path="/hospital/register" element={<HospitalAuth />} />
+              <Route path="/hospital/provider-register" element={<HospitalServiceProviderRegistration />} />
+              <Route path="/hospital/requests" element={<Navigate to="/hospital" replace />} />
+              <Route path="/hospital/profile" element={<HospitalProtectedRoute><HospitalPortal /></HospitalProtectedRoute>} />
 
-            {/* Auth */}
-            {!user && (
-              <>
-                <Route path="/customer/login" element={<PortalLogin role="customer" />} />
-                <Route path="/provider/login" element={<PortalLogin role="provider" />} />
-                <Route path="/register" element={<CustomerRegistration />} />
-                <Route path="/customer/register" element={<CustomerRegistration />} />
-                <Route path="/doctor/login" element={<DoctorAuth />} />
-                <Route path="/doctor/register" element={<DoctorAuth />} />
-              </>
-            )}
+              {/* Auth */}
+              {!user && (
+                <>
+                  <Route path="/customer/login" element={<PortalLogin role="customer" />} />
+                  <Route path="/provider/login" element={<PortalLogin role="provider" />} />
+                  <Route path="/register" element={<CustomerRegistration />} />
+                  <Route path="/customer/register" element={<CustomerRegistration />} />
+                  <Route path="/doctor/login" element={<DoctorAuth />} />
+                  <Route path="/doctor/register" element={<DoctorAuth />} />
+                </>
+              )}
 
-            {/* Customer */}
-            <Route path="/dashboard" element={<ProtectedRoute requiredRole="customer"><CustomerDashboard /></ProtectedRoute>} />
-            <Route path="/my-bookings" element={<ProtectedRoute requiredRole="customer"><MyBookings /></ProtectedRoute>} />
+              {/* Customer */}
+              <Route path="/dashboard" element={<ProtectedRoute requiredRole="customer"><CustomerDashboard /></ProtectedRoute>} />
+              <Route path="/my-bookings" element={<ProtectedRoute requiredRole="customer"><MyBookings /></ProtectedRoute>} />
 
-            {/* Provider */}
-            <Route path="/provider/dashboard" element={<ProtectedRoute requiredRole="provider"><ProviderDashboard /></ProtectedRoute>} />
-            <Route path="/doctor/dashboard" element={<ProtectedRoute requiredRole="doctor"><DoctorDashboard /></ProtectedRoute>} />
+              {/* Provider */}
+              <Route path="/provider/dashboard" element={<ProtectedRoute requiredRole="provider"><ProviderDashboard /></ProtectedRoute>} />
+              <Route path="/doctor/dashboard" element={<ProtectedRoute requiredRole="doctor"><DoctorDashboard /></ProtectedRoute>} />
 
-            {/* Admin */}
-            <Route path="/admin" element={<AdminPortal />} />
-            <Route path="/admin/forgot-password" element={<AdminPasswordReset />} />
-            <Route path="/admin/dashboard" element={<ProtectedRoute requiredRole="admin"><AdminDashboard /></ProtectedRoute>} />
+              {/* Admin */}
+              <Route path="/admin" element={<AdminPortal />} />
+              <Route path="/admin/forgot-password" element={<AdminPasswordReset />} />
+              <Route path="/admin/dashboard" element={<ProtectedRoute requiredRole="admin"><AdminDashboard /></ProtectedRoute>} />
 
-            <Route path="*" element={<NotFound />} />
-          </Routes>
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </Suspense>
         </main>
         {!hospitalPortal && <Footer />}
         {!hospitalPortal && <AIChatbot />}

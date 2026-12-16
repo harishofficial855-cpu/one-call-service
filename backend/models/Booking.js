@@ -91,14 +91,6 @@ const bookingSchema = new mongoose.Schema(
     review: String,
     cancelReason: String,
     completedAt: Date,
-    createdAt: {
-      type: Date,
-      default: Date.now,
-    },
-    updatedAt: {
-      type: Date,
-      default: Date.now,
-    },
   },
   { timestamps: true }
 );

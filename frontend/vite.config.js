@@ -10,5 +10,29 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: false,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /node_modules\/(react|react-dom|react-router-dom)\//,
+            },
+            {
+              name: 'vendor-ui',
+              test: /node_modules\/(lucide-react|axios|zustand)\//,
+            },
+            {
+              name: 'vendor-realtime',
+              test: /node_modules\/socket\.io-client\//,
+            },
+            {
+              name: 'vendor-analytics',
+              test: /node_modules\/@vercel\/analytics\//,
+            },
+          ],
+        },
+      },
+    },
   },
 });
