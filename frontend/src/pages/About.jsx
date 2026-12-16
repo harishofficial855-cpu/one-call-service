@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, HeartHandshake, Search, UserCircle, Wrench } from 'lucide-react';
+import FounderImage from '../components/FounderImage';
 
 const values = [
   {
@@ -85,6 +86,33 @@ export default function About() {
         </div>
       </section>
 
+      <section className="container-custom py-12 sm:py-16">
+        <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+          <div className="grid lg:grid-cols-[0.85fr_1.15fr]">
+            <div className="relative flex min-h-72 items-center justify-center overflow-hidden bg-gradient-to-br from-blue-100 via-blue-50 to-slate-100 p-8">
+              <FounderImage
+                alt="Golanakonda Harish, Founder and CEO of One Call Service"
+                className="aspect-square h-56 w-56 rounded-3xl border-4 border-white object-cover shadow-xl sm:h-64 sm:w-64"
+              />
+            </div>
+            <div className="flex flex-col justify-center p-6 sm:p-10">
+              <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-700">Founder &amp; CEO</p>
+              <h2 className="mt-2 text-3xl font-extrabold text-slate-900">Golanakonda Harish</h2>
+              <p className="mt-4 max-w-xl leading-7 text-slate-600">
+                Building One Call Service around a simple idea: make it easier to discover local services and connect customers with the people offering them.
+              </p>
+              <div className="mt-6 flex flex-wrap gap-3">
+                <a href="tel:+919989730775" className="rounded-xl border border-blue-200 px-4 py-2.5 text-sm font-bold text-blue-800 transition hover:bg-blue-50">
+                  Call +91 9989730775
+                </a>
+                <a href="mailto:harishoffical855@gmail.com" className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-blue-800">
+                  Contact by email
+                </a>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
     </div>
   );
 }
