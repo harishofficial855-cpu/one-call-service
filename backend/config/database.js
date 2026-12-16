@@ -1,6 +1,8 @@
 import dns from 'node:dns';
 import mongoose from 'mongoose';
 
+const DATABASE_NAME = 'onecallservice=Cluster0';
+
 let cached = global.mongoose || { conn: null, promise: null };
 global.mongoose = cached;
 
@@ -14,7 +16,7 @@ const connectDB = async () => {
       .filter(Boolean);
     if (dnsServers?.length) dns.setServers(dnsServers);
 
-    cached.promise = mongoose.connect(process.env.MONGODB_URI).then((m) => {
+    cached.promise = mongoose.connect(process.env.MONGODB_URI, { dbName: DATABASE_NAME }).then((m) => {
       console.log(`✓ MongoDB connected successfully`);
       console.log(`Database: ${m.connection.name}`);
       return m;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import { createCorsMiddleware } from '../middleware/cors.js';
 
-const requestPreflight = async (origin, options = {}) => {
+const requestPreflight = async (origin, options = {}, requestedMethod = 'GET') => {
   const app = express();
   app.use(createCorsMiddleware(options));
   app.get('/health', (req, res) => res.status(200).json({ success: true }));
@@ -19,7 +19,7 @@ const requestPreflight = async (origin, options = {}) => {
       method: 'OPTIONS',
       headers: {
         Origin: origin,
-        'Access-Control-Request-Method': 'GET',
+        'Access-Control-Request-Method': requestedMethod,
         'Access-Control-Request-Headers': 'authorization,content-type',
       },
     });
@@ -30,14 +30,20 @@ const requestPreflight = async (origin, options = {}) => {
 
 test('allows the configured production frontend origin with credentialed API headers', async () => {
   const origin = 'https://one-call-service-d3r2.vercel.app';
-  const response = await requestPreflight(origin, {
-    frontendUrl: origin,
-  });
+  const response = await requestPreflight(
+    origin,
+    { frontendUrl: '', frontendUrls: '' },
+    'POST'
+  );
 
   assert.equal(response.status, 204);
   assert.equal(response.headers.get('access-control-allow-origin'), origin);
   assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
+  assert.match(response.headers.get('access-control-allow-methods'), /OPTIONS/i);
+  assert.match(response.headers.get('access-control-allow-methods'), /POST/i);
   assert.match(response.headers.get('access-control-allow-headers'), /authorization/i);
+  assert.match(response.headers.get('access-control-allow-headers'), /content-type/i);
+  assert.notEqual(response.headers.get('access-control-allow-origin'), '*');
   assert.match(response.headers.get('vary'), /Origin/i);
 });
 

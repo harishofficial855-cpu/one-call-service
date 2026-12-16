@@ -15,32 +15,39 @@ import {
 } from '../services/email.js';
 import { hasOnlyAllowedFields } from '../utils/requestValidation.js';
 
-const PASSWORD_HASH_PATTERN = /^\$2[aby]\$(?:0[4-9]|[12]\d|3[01])\$/;
+const PASSWORD_HASH_PATTERN = /^\$2[aby]\$(?:0[4-9]|[12]\d|3[01])\$[./A-Za-z0-9]{53}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const getAdminConfiguration = () => {
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const passwordHash = process.env.ADMIN_PASSWORD_HASH;
+  const configuredPasswordHash = process.env.ADMIN_PASSWORD_HASH;
+  const bootstrapPasswordHash = PASSWORD_HASH_PATTERN.test(configuredPasswordHash || '')
+    ? configuredPasswordHash
+    : null;
 
-  if (!email || !PASSWORD_HASH_PATTERN.test(passwordHash || '') || !process.env.JWT_SECRET) {
+  if (!email || !process.env.JWT_SECRET?.trim()) {
     return null;
   }
 
-  return { email, passwordHash };
+  return { email, bootstrapPasswordHash };
 };
 
-const getOrCreateAdminCredential = async (passwordHash) => {
-  let credential;
-  try {
-    credential = await AdminCredential.findByIdAndUpdate(
-      'admin',
-      { $setOnInsert: { passwordHash } },
-      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
-    );
-  } catch (error) {
-    if (error.code !== 11000) throw error;
-    credential = await AdminCredential.findById('admin');
-    if (!credential) throw error;
+const getOrCreateAdminCredential = async (bootstrapPasswordHash) => {
+  let credential = await AdminCredential.findById('admin');
+  if (!credential && !bootstrapPasswordHash) return null;
+
+  if (!credential) {
+    try {
+      credential = await AdminCredential.findByIdAndUpdate(
+        'admin',
+        { $setOnInsert: { passwordHash: bootstrapPasswordHash } },
+        { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
+      );
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      credential = await AdminCredential.findById('admin');
+      if (!credential) throw error;
+    }
   }
 
   if (!credential.passwordHash || !PASSWORD_HASH_PATTERN.test(credential.passwordHash)) {
@@ -50,12 +57,20 @@ const getOrCreateAdminCredential = async (passwordHash) => {
   return credential;
 };
 
+const respondToUnavailableAdminCredential = (res, purpose) => {
+  console.error(`Admin ${purpose} is unavailable because no stored credential or valid bootstrap hash exists.`);
+  return res.status(503).json({
+    success: false,
+    message: purpose === 'login' ? 'Admin login is unavailable' : 'Password reset is unavailable',
+  });
+};
+
 export const loginAdmin = asyncHandler(async (req, res) => {
   const { email, password } = req.body || {};
   const configuration = getAdminConfiguration();
 
   if (!configuration) {
-    console.error('Admin login is unavailable because required server configuration is missing.');
+    console.error('Admin login is unavailable because ADMIN_EMAIL or JWT_SECRET is not configured.');
     return res.status(503).json({ success: false, message: 'Admin login is unavailable' });
   }
 
@@ -68,7 +83,9 @@ export const loginAdmin = asyncHandler(async (req, res) => {
     return res.status(400).json({ success: false, message: 'Email and password are required' });
   }
 
-  const credential = await getOrCreateAdminCredential(configuration.passwordHash);
+  const credential = await getOrCreateAdminCredential(configuration.bootstrapPasswordHash);
+  if (!credential) return respondToUnavailableAdminCredential(res, 'login');
+
   const emailMatches = email.trim().toLowerCase() === configuration.email;
   const passwordMatches = await bcrypt.compare(password, credential.passwordHash);
   if (!emailMatches || !passwordMatches) {
@@ -89,12 +106,12 @@ export const loginAdmin = asyncHandler(async (req, res) => {
 export const requestAdminPasswordReset = asyncHandler(async (req, res) => {
   const configuration = getAdminConfiguration();
   if (!configuration) {
-    console.error('Admin password reset is unavailable because required server configuration is missing.');
+    console.error('Admin password reset is unavailable because ADMIN_EMAIL or JWT_SECRET is not configured.');
     return res.status(503).json({ success: false, message: 'Password reset is unavailable' });
   }
 
   if (!isEmailConfigured()) {
-    console.error('Admin password reset is unavailable because SMTP configuration is incomplete.');
+    console.error('Admin password reset is unavailable because Resend configuration is incomplete.');
     return res.status(503).json({ success: false, message: 'Password reset email is not configured' });
   }
 
@@ -115,7 +132,8 @@ export const requestAdminPasswordReset = asyncHandler(async (req, res) => {
   }
 
   const now = new Date();
-  await getOrCreateAdminCredential(configuration.passwordHash);
+  const adminCredential = await getOrCreateAdminCredential(configuration.bootstrapPasswordHash);
+  if (!adminCredential) return respondToUnavailableAdminCredential(res, 'password reset');
 
   const code = String(randomInt(0, 1000000)).padStart(6, '0');
   const codeHash = await bcrypt.hash(code, 10);
@@ -373,19 +391,22 @@ export const getAllProviders = asyncHandler(async (req, res) => {
   const [profiles, providerUsers] = await Promise.all([
     Provider.find()
       .select('userId serviceCategory experience description specialization location serviceLocations availability rating reviewCount completedJobs isVerified registrationPaymentStatus registrationPaidAt isActive createdAt updatedAt')
-      .populate('userId', 'name email phone')
+      .populate('userId', 'name email phone approvalStatus rejectionReason')
       .sort({ createdAt: -1 })
       .lean(),
     User.find({ role: 'provider' })
-      .select('name email phone serviceCategory serviceName experience serviceLocation serviceDescription availableTime isActive createdAt')
+      .select('name email phone approvalStatus rejectionReason serviceCategory serviceName experience serviceLocation serviceDescription availableTime isActive createdAt')
       .sort({ createdAt: -1 })
       .lean(),
   ]);
-  const profileUserIds = new Set(
-    profiles
-      .map((profile) => profile.userId?._id?.toString())
-      .filter(Boolean)
-  );
+  const profileUserIds = new Set();
+  const uniqueProfiles = profiles.filter((profile) => {
+    const userId = profile.userId?._id?.toString() || profile.userId?.toString();
+    if (!userId) return true;
+    if (profileUserIds.has(userId)) return false;
+    profileUserIds.add(userId);
+    return true;
+  });
   const legacyProviders = providerUsers
     .filter((user) => !profileUserIds.has(user._id.toString()))
     .map((user) => ({
@@ -396,6 +417,8 @@ export const getAllProviders = asyncHandler(async (req, res) => {
         email: user.email,
         phone: user.phone,
       },
+      approvalStatus: user.approvalStatus ?? null,
+      rejectionReason: user.rejectionReason || '',
       serviceCategory: user.serviceCategory || user.serviceName || '',
       experience: user.experience || '',
       description: user.serviceDescription || '',
@@ -408,9 +431,11 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       registrationSource: 'Legacy user registration',
     }));
   const providers = [
-    ...profiles.map((profile) => ({
+    ...uniqueProfiles.map((profile) => ({
       _id: profile._id,
       userId: profile.userId,
+      approvalStatus: profile.userId?.approvalStatus ?? null,
+      rejectionReason: profile.userId?.rejectionReason || '',
       serviceCategory: profile.serviceCategory,
       experience: profile.experience,
       description: profile.description,

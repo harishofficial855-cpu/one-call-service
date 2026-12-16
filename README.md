@@ -133,6 +133,8 @@ Copy `frontend/.env.example` to `frontend/.env` and set:
 VITE_API_URL=http://localhost:5000/api
 VITE_GA_MEASUREMENT_ID=G-XXXXXXXXXX
 ```
+The localhost API URL is for local development only. Production builds require
+`VITE_API_URL` to point to the deployed HTTPS backend and end with `/api`.
 The GA4 measurement ID is public. Admin passwords, password hashes, JWT secrets,
 and database URLs belong only in the backend environment.
 
@@ -453,7 +455,10 @@ them.
    repository root selected, use `npm run build` and `frontend/dist`. If the
    Vercel Root Directory is `frontend`, use its `npm run build` and `dist`
    output directory. Both configurations include the SEO-page rewrite.
-2. Add `VITE_API_URL=https://<your-render-service>.onrender.com/api`,
+2. Set `VITE_API_URL=https://one-call-service-4.onrender.com/api` in the
+   Vercel project environment variables. This must be the Render backend URL
+   with the `/api` suffix; production builds fail if it is missing, invalid,
+   or points to localhost. Also configure
    `VITE_GA_MEASUREMENT_ID=G-...`, and (if using HTML-tag verification)
    `VITE_GOOGLE_SITE_VERIFICATION=<verification-value>` in Vercel project
    environment variables (Production and Preview as appropriate). The

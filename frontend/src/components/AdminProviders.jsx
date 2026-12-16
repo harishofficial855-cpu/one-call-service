@@ -30,6 +30,7 @@ export default function AdminProviders() {
   const [category, setCategory] = useState('');
   const [location, setLocation] = useState('');
   const [verification, setVerification] = useState('');
+  const [approval, setApproval] = useState('');
   const [page, setPage] = useState(1);
   const [selectedProviderId, setSelectedProviderId] = useState('');
 
@@ -76,11 +77,14 @@ export default function AdminProviders() {
         || (verification === 'verified' && provider.isVerified === true)
         || (verification === 'pending' && provider.isVerified === false)
         || (verification === 'not-recorded' && typeof provider.isVerified !== 'boolean');
-      return matchesName && matchesCategory && matchesLocation && matchesVerification;
+      const matchesApproval = !approval
+        || (approval === 'not-recorded' && !provider.approvalStatus)
+        || provider.approvalStatus === approval;
+      return matchesName && matchesCategory && matchesLocation && matchesVerification && matchesApproval;
     });
-  }, [providers, search, category, location, verification]);
+  }, [providers, search, category, location, verification, approval]);
 
-  useEffect(() => { setPage(1); }, [search, category, location, verification]);
+  useEffect(() => { setPage(1); }, [search, category, location, verification, approval]);
 
   const pageCount = Math.max(1, Math.ceil(filteredProviders.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
@@ -99,7 +103,7 @@ export default function AdminProviders() {
         </p>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <input
           aria-label="Search provider name"
           value={search}
@@ -119,6 +123,13 @@ export default function AdminProviders() {
           <option value="">All verification statuses</option>
           <option value="verified">Verified</option>
           <option value="pending">Pending verification</option>
+          <option value="not-recorded">Not recorded</option>
+        </select>
+        <select aria-label="Filter by approval status" value={approval} onChange={(event) => setApproval(event.target.value)} className="input-field">
+          <option value="">All approval statuses</option>
+          <option value="Pending">Pending</option>
+          <option value="Approved">Approved</option>
+          <option value="Rejected">Rejected</option>
           <option value="not-recorded">Not recorded</option>
         </select>
       </div>
@@ -141,7 +152,7 @@ export default function AdminProviders() {
             <table className="w-full min-w-[1150px] text-left text-sm">
               <thead className="bg-slate-800 text-xs uppercase tracking-wide text-slate-400">
                 <tr>
-                  {['Provider', 'Service category', 'Phone', 'Email', 'Location', 'Experience', 'Verification', 'Account', 'Registered', 'Details'].map((heading) => (
+                  {['Provider', 'Service category', 'Phone', 'Email', 'Location', 'Experience', 'Approval', 'Verification', 'Account', 'Registered', 'Details'].map((heading) => (
                     <th key={heading} className="px-4 py-3">{heading}</th>
                   ))}
                 </tr>
@@ -155,6 +166,7 @@ export default function AdminProviders() {
                     <td className="px-4 py-3">{displayValue(provider.userId?.email)}</td>
                     <td className="px-4 py-3">{displayValue(provider.location)}</td>
                     <td className="px-4 py-3">{displayValue(provider.experience)}</td>
+                    <td className="px-4 py-3">{displayValue(provider.approvalStatus)}</td>
                     <td className="px-4 py-3">{displayStatus(provider.isVerified, 'Verified', 'Pending')}</td>
                     <td className="px-4 py-3">{displayStatus(provider.isActive, 'Active', 'Inactive')}</td>
                     <td className="px-4 py-3">{formatDate(provider.createdAt)}</td>
@@ -200,6 +212,8 @@ export default function AdminProviders() {
             <Detail label="Service locations" value={selectedProvider.serviceLocations} />
             <Detail label="Experience" value={selectedProvider.experience} />
             <Detail label="Specializations" value={selectedProvider.specialization} />
+            <Detail label="Approval status" value={selectedProvider.approvalStatus} />
+            <Detail label="Rejection reason" value={selectedProvider.rejectionReason} />
             <Detail label="Verification" value={displayStatus(selectedProvider.isVerified, 'Verified', 'Pending')} />
             <Detail label="Account status" value={displayStatus(selectedProvider.isActive, 'Active', 'Inactive')} />
             <Detail label="Registration fee status" value={selectedProvider.registrationPaymentStatus} />

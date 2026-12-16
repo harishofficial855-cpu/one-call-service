@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Lock, Mail, ShieldCheck } from 'lucide-react';
 import api from '../services/api';
+import { getApiErrorMessage } from '../services/apiErrorMessage';
 
 export default function AdminPasswordReset() {
   const [step, setStep] = useState('request');
@@ -24,7 +25,7 @@ export default function AdminPasswordReset() {
       setMessage(data.message);
       setStep('reset');
     } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to request a reset code. Please try again.');
+      setError(getApiErrorMessage(requestError, 'Unable to request a reset code. Please try again.'));
     } finally {
       setLoading(false);
     }
@@ -53,7 +54,7 @@ export default function AdminPasswordReset() {
       setNewPassword('');
       setConfirmation('');
     } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to reset the password. Please try again.');
+      setError(getApiErrorMessage(requestError, 'Unable to reset the password. Please try again.'));
     } finally {
       setLoading(false);
     }

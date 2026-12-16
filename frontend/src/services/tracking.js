@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+import api from './api.js';
 const GA_MEASUREMENT_ID = import.meta.env.VITE_GA_MEASUREMENT_ID || 'G-14LNS6HBQV';
 
 let analyticsInitialized = false;
@@ -66,14 +66,7 @@ const initializeAnalytics = () => {
 
 const sendStoredEvent = (event) => {
   try {
-    fetch(`${API_URL.replace(/\/$/, '')}/tracking/events`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(event),
-      keepalive: true,
-    }).then((response) => {
-      if (!response.ok) console.warn(`Tracking event was not stored (HTTP ${response.status}).`);
-    }).catch((error) => {
+    api.post('/tracking/events', event).catch((error) => {
       console.warn('Tracking event could not be stored.', error);
     });
   } catch (error) {

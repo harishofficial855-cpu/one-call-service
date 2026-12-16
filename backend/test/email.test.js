@@ -31,6 +31,14 @@ test('reports Resend as configured only when its API key and sender are set', as
     assert.equal(isEmailConfigured(), false);
   });
 
+  await withEnvironment({ RESEND_API_KEY: 'test-only-placeholder', RESEND_FROM_EMAIL: '' }, () => {
+    assert.equal(isEmailConfigured(), false);
+  });
+
+  await withEnvironment({ RESEND_API_KEY: '', RESEND_FROM_EMAIL: 'onboarding@resend.dev' }, () => {
+    assert.equal(isEmailConfigured(), false);
+  });
+
   await withEnvironment(
     { RESEND_API_KEY: 'test-only-placeholder', RESEND_FROM_EMAIL: 'onboarding@resend.dev' },
     () => {
