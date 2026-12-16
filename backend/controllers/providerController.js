@@ -117,7 +117,10 @@ export const getProviderProfile = asyncHandler(async (req, res) => {
 export const getProviderById = asyncHandler(async (req, res) => {
   const { id } = req.params;
 
-  const provider = await Provider.findById(id).populate('userId', 'name phone email profilePhoto').lean();
+  const provider = await Provider.findOne({ _id: id, isActive: true, isVerified: true })
+    .select('userId serviceCategory experience description specialization location serviceLocations availability rating reviewCount isActive isVerified createdAt')
+    .populate('userId', 'name phone')
+    .lean();
 
   if (!provider) {
     return res.status(404).json({
@@ -127,11 +130,27 @@ export const getProviderById = asyncHandler(async (req, res) => {
   }
 
   const stats = await getProviderReviewStats([provider._id]);
+  const reviewStats = stats.get(String(provider._id)) || { rating: 0, reviewCount: 0 };
   res.status(200).json({
     success: true,
     provider: {
-      ...provider,
-      ...(stats.get(String(provider._id)) || { rating: 0, reviewCount: 0 }),
+      _id: provider._id,
+      userId: provider.userId ? {
+        _id: provider.userId._id,
+        name: provider.userId.name,
+        phone: provider.userId.phone,
+      } : null,
+      serviceCategory: provider.serviceCategory,
+      experience: provider.experience,
+      description: provider.description,
+      specialization: provider.specialization,
+      location: provider.location,
+      serviceLocations: provider.serviceLocations,
+      availability: provider.availability,
+      isActive: provider.isActive,
+      isVerified: provider.isVerified,
+      createdAt: provider.createdAt,
+      ...reviewStats,
     },
   });
 });
@@ -403,17 +422,37 @@ export const getAllProviders = asyncHandler(async (req, res) => {
   }
 
   if (location) {
-    filter.location = location;
+    filter.$or = [
+      { location },
+      { serviceLocations: location },
+    ];
   }
 
   const providers = await Provider.find(filter)
-    .populate('userId', 'name phone email profilePhoto')
+    .select('userId serviceCategory experience description specialization location serviceLocations availability isActive isVerified createdAt')
+    .populate('userId', 'name phone')
+    .sort({ createdAt: -1 })
     .lean();
   const stats = await getProviderReviewStats(providers.map((provider) => provider._id));
   const reviewedProviders = providers.map((provider) => ({
-    ...provider,
+    _id: provider._id,
+    userId: provider.userId ? {
+      _id: provider.userId._id,
+      name: provider.userId.name,
+      phone: provider.userId.phone,
+    } : null,
+    serviceCategory: provider.serviceCategory,
+    experience: provider.experience,
+    description: provider.description,
+    specialization: provider.specialization,
+    location: provider.location,
+    serviceLocations: provider.serviceLocations,
+    availability: provider.availability,
+    isActive: provider.isActive,
+    isVerified: provider.isVerified,
+    createdAt: provider.createdAt,
     ...(stats.get(String(provider._id)) || { rating: 0, reviewCount: 0 }),
-  })).sort((left, right) => right.rating - left.rating);
+  }));
 
   res.status(200).json({
     success: true,

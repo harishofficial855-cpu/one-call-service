@@ -5,6 +5,7 @@ import api from '../services/api';
 import { ServiceCard } from './Home';
 import EditServiceModal from '../components/EditServiceModal';
 import Toast from '../components/Toast';
+import PublicProviderDirectory from '../components/PublicProviderDirectory';
 
 export default function Services() {
   const [searchParams] = useSearchParams();
@@ -159,6 +160,8 @@ export default function Services() {
           </div>
         )}
       </section>
+
+      <PublicProviderDirectory />
 
       {editService && <EditServiceModal service={editService} onClose={() => setEditService(null)} onSaved={handleSaved} />}
       {toast && <Toast message={toast.message} type={toast.type} onClose={() => setToast(null)} />}

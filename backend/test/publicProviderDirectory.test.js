@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import Provider from '../models/Provider.js';
+import Review from '../models/Review.js';
+import providerRoutes from '../routes/providerRoutes.js';
+
+const queryFor = (result, observe) => ({
+  select(fields) {
+    if (observe) observe.select = fields;
+    return this;
+  },
+  populate(path, fields) {
+    if (observe) {
+      observe.populate = path;
+      observe.populateFields = fields;
+    }
+    return this;
+  },
+  sort() { return this; },
+  lean: async () => result,
+});
+
+test('public provider directory is verified-active only and excludes private fields', async () => {
+  const originalFind = Provider.find;
+  const originalFindOne = Provider.findOne;
+  const originalAggregate = Review.aggregate;
+  const id = '507f1f77bcf86cd799439011';
+  const profile = {
+    _id: id,
+    userId: {
+      _id: '507f1f77bcf86cd799439012',
+      name: 'Public Provider',
+      phone: '+919876543210',
+      email: 'private@example.test',
+      password: 'must-not-be-returned',
+    },
+    serviceCategory: 'Plumber',
+    location: 'Warangal',
+    serviceLocations: ['Hanamkonda'],
+    experience: '5 years',
+    isActive: true,
+    isVerified: true,
+    bankDetails: { accountNumber: 'must-not-be-returned' },
+    documents: { aadhar: 'must-not-be-returned' },
+    registrationPaymentStatus: 'Paid',
+  };
+  const listObservation = {};
+  const detailObservation = {};
+  let listFilter;
+  let detailFilter;
+
+  Provider.find = (filter) => {
+    listFilter = filter;
+    return queryFor([profile], listObservation);
+  };
+  Provider.findOne = (filter) => {
+    detailFilter = filter;
+    return queryFor(profile, detailObservation);
+  };
+  Review.aggregate = async () => [{ _id: id, rating: 4.5, reviewCount: 2 }];
+
+  const app = express();
+  app.use('/api/providers', providerRoutes);
+  const server = app.listen(0, '127.0.0.1');
+
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('listening', resolve);
+      server.once('error', reject);
+    });
+
+    const baseUrl = `http://127.0.0.1:${server.address().port}/api/providers`;
+    const listResponse = await fetch(baseUrl);
+    assert.equal(listResponse.status, 200);
+    const listBody = await listResponse.json();
+    assert.equal(listBody.count, 1);
+    assert.equal(listBody.providers[0].userId.name, 'Public Provider');
+    assert.equal(listBody.providers[0].userId.phone, '+919876543210');
+    assert.equal(listBody.providers[0].rating, 4.5);
+    assert.equal('email' in listBody.providers[0].userId, false);
+    assert.equal('password' in listBody.providers[0].userId, false);
+    assert.equal('bankDetails' in listBody.providers[0], false);
+    assert.equal('documents' in listBody.providers[0], false);
+    assert.deepEqual(listFilter, { isActive: true, isVerified: true });
+    assert.doesNotMatch(listObservation.select, /bankDetails|documents|registrationPaymentStatus/);
+    assert.equal(listObservation.populate, 'userId');
+    assert.equal(listObservation.populateFields, 'name phone');
+
+    const detailResponse = await fetch(`${baseUrl}/${id}`);
+    assert.equal(detailResponse.status, 200);
+    const detailBody = await detailResponse.json();
+    assert.equal(detailBody.provider.userId.name, 'Public Provider');
+    assert.equal('bankDetails' in detailBody.provider, false);
+    assert.equal('documents' in detailBody.provider, false);
+    assert.deepEqual(detailFilter, { _id: id, isActive: true, isVerified: true });
+    assert.doesNotMatch(detailObservation.select, /bankDetails|documents|registrationPaymentStatus/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    Provider.find = originalFind;
+    Provider.findOne = originalFindOne;
+    Review.aggregate = originalAggregate;
+  }
+});
