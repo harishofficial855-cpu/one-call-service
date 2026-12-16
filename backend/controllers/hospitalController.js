@@ -134,7 +134,7 @@ export const updateHospitalProfile = asyncHandler(async (req, res) => {
   }
 
   const hospital = await Hospital.findByIdAndUpdate(req.user.id, updates, {
-    new: true,
+    returnDocument: 'after',
     runValidators: true,
   });
 
@@ -351,7 +351,7 @@ export const updateHospitalRequest = asyncHandler(async (req, res) => {
         phone: assignedProvider.phone.trim(),
       },
     },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!request) {
     return res.status(404).json({ success: false, message: 'Hospital request not found' });

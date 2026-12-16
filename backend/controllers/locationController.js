@@ -292,7 +292,7 @@ export const selectLocation = asyncHandler(async (req, res) => {
   const user = await User.findByIdAndUpdate(
     req.user.id,
     { address, updatedAt: new Date() },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
 
   res.status(200).json({
@@ -398,7 +398,7 @@ export const updateLocation = asyncHandler(async (req, res) => {
       isActive,
       updatedAt: Date.now(),
     },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
 
   if (!location) {

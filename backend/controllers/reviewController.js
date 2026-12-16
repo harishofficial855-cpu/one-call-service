@@ -133,7 +133,7 @@ export const approveReview = asyncHandler(async (req, res) => {
   const review = await Review.findByIdAndUpdate(
     id,
     { isApproved: true },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!review) {
@@ -155,7 +155,7 @@ export const approveReview = asyncHandler(async (req, res) => {
 export const deleteReview = asyncHandler(async (req, res) => {
   const { id } = req.params;
 
-  const review = await Review.findByIdAndUpdate(id, { isApproved: false }, { new: true });
+  const review = await Review.findByIdAndUpdate(id, { isApproved: false }, { returnDocument: 'after' });
 
   if (!review) {
     return res.status(404).json({

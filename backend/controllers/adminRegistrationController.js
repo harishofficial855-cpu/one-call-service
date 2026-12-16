@@ -108,7 +108,7 @@ export const updateRegistrationStatus = asyncHandler(async (req, res) => {
     const user = await User.findOneAndUpdate(
       { _id: id, role: 'customer' },
       { isActive },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     ).select('-password -googleId');
     if (!user) return res.status(404).json({ success: false, message: 'Customer not found' });
     return res.status(200).json({ success: true, registration: user, status: isActive ? 'Approved' : 'Suspended' });
@@ -137,7 +137,7 @@ export const updateRegistrationStatus = asyncHandler(async (req, res) => {
     const user = await User.findOneAndUpdate(
       { _id: id, role: 'provider' },
       { approvalStatus, rejectionReason: reason, isActive: active },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     ).select('-password -googleId');
     if (!user) return res.status(404).json({ success: false, message: 'Provider account not found' });
     await Promise.all([
@@ -152,7 +152,7 @@ export const updateRegistrationStatus = asyncHandler(async (req, res) => {
     const hospital = await Hospital.findByIdAndUpdate(
       id,
       { approvalStatus, rejectionReason: reason, isActive: active },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     ).select('-password');
     if (!hospital) return res.status(404).json({ success: false, message: 'Hospital not found' });
     return res.status(200).json({ success: true, registration: hospital, status: active ? approvalStatus : 'Suspended' });
@@ -166,7 +166,7 @@ export const updateRegistrationStatus = asyncHandler(async (req, res) => {
       rejectionReason: reason,
       isActive: active,
     },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   ).select('-password');
   if (!doctor) return res.status(404).json({ success: false, message: 'Doctor not found' });
   return res.status(200).json({

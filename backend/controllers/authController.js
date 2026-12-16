@@ -395,7 +395,7 @@ export const updateProfile = asyncHandler(async (req, res) => {
   if (address !== undefined) updates.address = address;
 
   const user = await User.findByIdAndUpdate(req.user.id, updates, {
-    new: true,
+    returnDocument: 'after',
     runValidators: true,
   });
 

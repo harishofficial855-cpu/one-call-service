@@ -128,7 +128,7 @@ export const updatePaymentStatus = asyncHandler(async (req, res) => {
       paymentDate: status === 'Paid' ? Date.now() : currentPayment.paymentDate,
       updatedAt: Date.now(),
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   // Update booking payment status

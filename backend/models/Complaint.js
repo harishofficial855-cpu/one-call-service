@@ -66,13 +66,12 @@ const complaintSchema = new mongoose.Schema(
 );
 
 // Auto-generate complaint ID
-complaintSchema.pre('save', async function (next) {
+complaintSchema.pre('save', async function generateComplaintId() {
   if (this.isNew && !this.complaintId) {
     const count = await mongoose.model('Complaint').countDocuments();
     const year = new Date().getFullYear();
     this.complaintId = `CMP-${year}-${String(count + 1).padStart(5, '0')}`;
   }
-  next();
 });
 
 export default mongoose.model('Complaint', complaintSchema);

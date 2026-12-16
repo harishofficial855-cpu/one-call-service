@@ -173,7 +173,7 @@ export const updateDoctorProfile = asyncHandler(async (req, res) => {
   if (updates.isAvailable !== undefined && typeof updates.isAvailable !== 'boolean') {
     return res.status(400).json({ success: false, message: 'Availability must be true or false' });
   }
-  const doctor = await Doctor.findByIdAndUpdate(req.user.id, updates, { new: true, runValidators: true });
+  const doctor = await Doctor.findByIdAndUpdate(req.user.id, updates, { returnDocument: 'after', runValidators: true });
   if (!doctor) return res.status(404).json({ success: false, message: 'Doctor account not found' });
   return res.status(200).json({ success: true, doctor: doctorView(doctor) });
 });

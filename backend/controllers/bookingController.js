@@ -353,7 +353,7 @@ export const cancelBooking = asyncHandler(async (req, res) => {
   const cancelledBooking = await Booking.findOneAndUpdate(
     { _id: id, customerId: req.user.role === 'admin' ? booking.customerId : req.user.id, status: booking.status },
     { $set: { status: 'Cancelled', cancelReason: reason, activeSlot: false, slotReserved: false } },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!cancelledBooking) return res.status(409).json({ success: false, message: 'Booking status changed before cancellation.' });
 

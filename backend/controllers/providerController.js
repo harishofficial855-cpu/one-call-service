@@ -170,7 +170,7 @@ export const updateProviderProfile = asyncHandler(async (req, res) => {
   const provider = await Provider.findOneAndUpdate(
     { userId: req.user.id },
     updates,
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
 
   if (!provider) {
@@ -270,7 +270,7 @@ export const acceptBooking = asyncHandler(async (req, res) => {
         rejectedProviderIds: { $ne: provider._id },
       },
       { $set: { providerId: provider._id, status: 'Provider Assigned', slotReserved: true } },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     );
   } catch (error) {
     if (error.code === 11000) {
@@ -330,7 +330,7 @@ export const rejectBooking = asyncHandler(async (req, res) => {
       $set: { providerId: null, status: 'Pending', slotReserved: false },
       $addToSet: { rejectedProviderIds: provider._id },
     };
-  const booking = await Booking.findOneAndUpdate(filter, update, { new: true, runValidators: true });
+  const booking = await Booking.findOneAndUpdate(filter, update, { returnDocument: 'after', runValidators: true });
   if (!booking) {
     return res.status(409).json({ success: false, message: 'This request was already updated.' });
   }
@@ -379,7 +379,7 @@ export const updateProviderBookingStatus = asyncHandler(async (req, res) => {
   const booking = await Booking.findOneAndUpdate(
     { _id: bookingId, providerId: provider._id, status: transition.from },
     { $set: update },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!booking) return res.status(409).json({ success: false, message: 'Booking ownership or status has changed.' });
 

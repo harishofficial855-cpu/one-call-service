@@ -104,12 +104,11 @@ const bookingSchema = new mongoose.Schema(
 );
 
 // Auto-generate booking ID
-bookingSchema.pre('save', async function (next) {
+bookingSchema.pre('save', async function generateBookingId() {
   if (this.isNew && !this.bookingId) {
     const year = new Date().getFullYear();
     this.bookingId = `OCS-${year}-${this._id.toString().toUpperCase()}`;
   }
-  next();
 });
 
 bookingSchema.index(

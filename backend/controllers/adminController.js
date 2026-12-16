@@ -35,7 +35,7 @@ const getOrCreateAdminCredential = async (passwordHash) => {
     credential = await AdminCredential.findByIdAndUpdate(
       'admin',
       { $setOnInsert: { passwordHash } },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
+      { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
     );
   } catch (error) {
     if (error.code !== 11000) throw error;
@@ -153,7 +153,7 @@ export const requestAdminPasswordReset = asyncHandler(async (req, res) => {
         resetRequestCount: 1,
       },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!credential) {
@@ -168,7 +168,7 @@ export const requestAdminPasswordReset = asyncHandler(async (req, res) => {
         $set: resetValues,
         $inc: { resetRequestCount: 1 },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
   }
 
@@ -267,7 +267,7 @@ export const resetAdminPassword = asyncHandler(async (req, res) => {
       $set: { passwordHash: newPasswordHash, resetCodeAttempts: 0 },
       $unset: { resetCodeHash: 1, resetCodeExpiresAt: 1 },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!updatedCredential) {
@@ -388,7 +388,7 @@ export const verifyProvider = asyncHandler(async (req, res) => {
   const provider = await Provider.findByIdAndUpdate(
     id,
     { isVerified },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!provider) {
@@ -412,7 +412,7 @@ export const activateUser = asyncHandler(async (req, res) => {
   const user = await User.findByIdAndUpdate(
     id,
     { isActive },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!user) {
