@@ -2,6 +2,7 @@ import express from 'express';
 import dotenv from 'dotenv';
 import connectDB from './config/database.js';
 import { errorMiddleware } from './middleware/errorHandler.js';
+import { createCorsMiddleware } from './middleware/cors.js';
 
 import authRoutes from './routes/authRoutes.js';
 import serviceRoutes from './routes/serviceRoutes.js';
@@ -33,27 +34,7 @@ try {
 const app = express();
 app.set('trust proxy', 1);
 
-// CORS — set headers before anything else
-app.use((req, res, next) => {
-  const origin = req.headers.origin;
-  const allowed = [
-    process.env.FRONTEND_URL,
-    'http://localhost:5173',
-    'http://localhost:5174',
-    'http://localhost:3000',
-    'https://one-call-service-d3r2.vercel.app',
-  ].filter(Boolean);
-
-  if (!origin || allowed.includes(origin) || origin.endsWith('.vercel.app')) {
-    res.setHeader('Access-Control-Allow-Origin', origin || '*');
-  }
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
-
-  if (req.method === 'OPTIONS') return res.sendStatus(204);
-  next();
-});
+app.use(createCorsMiddleware());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
