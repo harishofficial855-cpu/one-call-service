@@ -370,9 +370,67 @@ export const getCustomerById = asyncHandler(async (req, res) => {
 });
 
 export const getAllProviders = asyncHandler(async (req, res) => {
-  const providers = await Provider.find()
-    .populate('userId', 'name email phone')
-    .sort({ createdAt: -1 });
+  const [profiles, providerUsers] = await Promise.all([
+    Provider.find()
+      .select('userId serviceCategory experience description specialization location serviceLocations availability rating reviewCount completedJobs isVerified registrationPaymentStatus registrationPaidAt isActive createdAt updatedAt')
+      .populate('userId', 'name email phone')
+      .sort({ createdAt: -1 })
+      .lean(),
+    User.find({ role: 'provider' })
+      .select('name email phone serviceCategory serviceName experience serviceLocation serviceDescription availableTime isActive createdAt')
+      .sort({ createdAt: -1 })
+      .lean(),
+  ]);
+  const profileUserIds = new Set(
+    profiles
+      .map((profile) => profile.userId?._id?.toString())
+      .filter(Boolean)
+  );
+  const legacyProviders = providerUsers
+    .filter((user) => !profileUserIds.has(user._id.toString()))
+    .map((user) => ({
+      _id: user._id,
+      userId: {
+        _id: user._id,
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+      },
+      serviceCategory: user.serviceCategory || user.serviceName || '',
+      experience: user.experience || '',
+      description: user.serviceDescription || '',
+      location: user.serviceLocation || '',
+      serviceLocations: user.serviceLocation ? [user.serviceLocation] : [],
+      isVerified: null,
+      isActive: user.isActive ?? null,
+      registrationPaymentStatus: null,
+      createdAt: user.createdAt,
+      registrationSource: 'Legacy user registration',
+    }));
+  const providers = [
+    ...profiles.map((profile) => ({
+      _id: profile._id,
+      userId: profile.userId,
+      serviceCategory: profile.serviceCategory,
+      experience: profile.experience,
+      description: profile.description,
+      specialization: profile.specialization,
+      location: profile.location,
+      serviceLocations: profile.serviceLocations,
+      availability: profile.availability,
+      rating: profile.rating,
+      reviewCount: profile.reviewCount,
+      completedJobs: profile.completedJobs,
+      isVerified: profile.isVerified,
+      registrationPaymentStatus: profile.registrationPaymentStatus,
+      registrationPaidAt: profile.registrationPaidAt,
+      isActive: profile.isActive,
+      createdAt: profile.createdAt,
+      updatedAt: profile.updatedAt,
+      registrationSource: 'Provider profile',
+    })),
+    ...legacyProviders,
+  ].sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
 
   res.status(200).json({
     success: true,
