@@ -7,8 +7,8 @@ import { authMiddleware, roleMiddleware } from '../middleware/auth.js';
 
 const router = express.Router();
 
-router.get('/', getAllServices);
 router.get('/categories', getServiceCategories);
+router.get('/', getAllServices);
 router.get('/:id', getServiceById);
 
 // Any logged-in user can register a service (provider or admin)
