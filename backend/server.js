@@ -81,13 +81,23 @@ app.use(errorMiddleware);
 
 const PORT = process.env.PORT || 5000;
 
+const safeLogIdentifier = (value) => (
+  typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,80}$/.test(value)
+    ? value
+    : 'Error'
+);
+
 connectDB()
   .then(async () => {
     await ensureConfiguredServiceLocations();
     httpServer.listen(PORT, () => console.log(`✓ Server running on port ${PORT}`));
   })
   .catch((err) => {
-    console.error('✗ Backend startup failed:', err.message);
+    console.error(
+      '✗ Backend startup failed:',
+      safeLogIdentifier(err?.name),
+      safeLogIdentifier(err?.code)
+    );
     process.exit(1);
   });
 
