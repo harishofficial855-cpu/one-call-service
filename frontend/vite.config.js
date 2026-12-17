@@ -1,9 +1,13 @@
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolveApiBaseUrl, resolveSocketUrl } from './src/services/apiUrl.js';
 
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), 'VITE_');
+const frontendDirectory = dirname(fileURLToPath(import.meta.url));
+
+export const createFrontendConfig = ({ mode }) => {
+  const env = loadEnv(mode, frontendDirectory, 'VITE_');
   if (mode === 'production') {
     const apiUrl = resolveApiBaseUrl(env.VITE_API_URL, { production: true });
     resolveSocketUrl(env.VITE_SOCKET_URL, apiUrl, { production: true });
@@ -44,4 +48,6 @@ export default defineConfig(({ mode }) => {
       },
     },
   };
-});
+};
+
+export default defineConfig(createFrontendConfig);
