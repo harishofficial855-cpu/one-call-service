@@ -17,6 +17,14 @@ const bookingSchema = new mongoose.Schema(
       ref: 'Provider',
       default: null,
     },
+    eligibleProviderIds: [{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Provider',
+    }],
+    rejectedProviderIds: [{
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Provider',
+    }],
     serviceId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Service',
@@ -62,6 +70,8 @@ const bookingSchema = new mongoose.Schema(
       enum: ['Pending', 'Confirmed', 'Provider Assigned', 'On The Way', 'Service Started', 'Completed', 'Cancelled'],
       default: 'Pending',
     },
+    activeSlot: { type: Boolean, default: true },
+    slotReserved: { type: Boolean, default: false },
     paymentStatus: {
       type: String,
       enum: ['Pending', 'Paid', 'Failed', 'Refunded'],
@@ -81,26 +91,26 @@ const bookingSchema = new mongoose.Schema(
     review: String,
     cancelReason: String,
     completedAt: Date,
-    createdAt: {
-      type: Date,
-      default: Date.now,
-    },
-    updatedAt: {
-      type: Date,
-      default: Date.now,
-    },
   },
   { timestamps: true }
 );
 
 // Auto-generate booking ID
-bookingSchema.pre('save', async function (next) {
+bookingSchema.pre('save', async function generateBookingId() {
   if (this.isNew && !this.bookingId) {
-    const count = await mongoose.model('Booking').countDocuments();
     const year = new Date().getFullYear();
-    this.bookingId = `OCS-${year}-${String(count + 1).padStart(5, '0')}`;
+    this.bookingId = `OCS-${year}-${this._id.toString().toUpperCase()}`;
   }
-  next();
 });
+
+bookingSchema.index(
+  { customerId: 1, serviceId: 1, date: 1, timeSlot: 1 },
+  { unique: true, partialFilterExpression: { activeSlot: true }, name: 'unique_active_customer_service_slot' }
+);
+bookingSchema.index(
+  { providerId: 1, date: 1, timeSlot: 1 },
+  { unique: true, partialFilterExpression: { slotReserved: true }, name: 'unique_reserved_provider_slot' }
+);
+bookingSchema.index({ eligibleProviderIds: 1, status: 1 });
 
 export default mongoose.model('Booking', bookingSchema);

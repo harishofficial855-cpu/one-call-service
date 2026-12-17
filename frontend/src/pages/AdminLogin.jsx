@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, Lock, Mail, ShieldCheck } from 'lucide-react';
 import api from '../services/api';
+import { getApiErrorMessage } from '../services/apiErrorMessage';
 import { useAuthStore } from '../store';
 
 export default function AdminLogin() {
@@ -22,7 +23,7 @@ export default function AdminLogin() {
       login(data.user, data.token);
       navigate('/admin', { replace: true });
     } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to sign in. Please try again.');
+      setError(getApiErrorMessage(requestError, 'Unable to sign in. Please try again.'));
     } finally {
       setLoading(false);
     }

@@ -1,4 +1,6 @@
 import Service, { SERVICE_CATEGORIES } from '../models/Service.js';
+import User from '../models/User.js';
+import { getServiceReviewStats } from '../services/reviewStats.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
 export const getAllServices = asyncHandler(async (req, res) => {
@@ -25,14 +27,23 @@ export const getAllServices = asyncHandler(async (req, res) => {
   }
   if (conditions.length) filter.$or = conditions;
 
-  const services = await Service.find(filter).sort({ createdAt: -1 });
-  res.status(200).json({ success: true, count: services.length, services });
+  const services = await Service.find(filter).sort({ createdAt: -1 }).lean();
+  const stats = await getServiceReviewStats(services.map((service) => service._id));
+  const reviewedServices = services.map((service) => ({
+    ...service,
+    ...(stats.get(String(service._id)) || { rating: 0, reviewCount: 0 }),
+  }));
+  res.status(200).json({ success: true, count: reviewedServices.length, services: reviewedServices });
 });
 
 export const getServiceById = asyncHandler(async (req, res) => {
-  const service = await Service.findById(req.params.id);
+  const service = await Service.findById(req.params.id).lean();
   if (!service) return res.status(404).json({ success: false, message: 'Service not found' });
-  res.status(200).json({ success: true, service });
+  const stats = await getServiceReviewStats([service._id]);
+  res.status(200).json({
+    success: true,
+    service: { ...service, ...(stats.get(String(service._id)) || { rating: 0, reviewCount: 0 }) },
+  });
 });
 
 // Public registration — any authenticated user (provider) or admin can create
@@ -48,6 +59,15 @@ export const createService = asyncHandler(async (req, res) => {
   // Validation
   if (!name || !category) {
     return res.status(400).json({ success: false, message: 'Name and category are required' });
+  }
+  if (!['provider', 'admin'].includes(req.user?.role)) {
+    return res.status(403).json({ success: false, message: 'Only service providers and admins can create service listings' });
+  }
+  if (req.user.role === 'provider') {
+    const user = await User.findById(req.user.id).select('approvalStatus isActive');
+    if (!user || !user.isActive || user.approvalStatus !== 'Approved') {
+      return res.status(403).json({ success: false, message: 'Provider account must be approved before publishing services' });
+    }
   }
   if (!SERVICE_CATEGORIES.includes(category)) {
     return res.status(400).json({ success: false, message: 'Invalid service category' });
@@ -68,7 +88,7 @@ export const createService = asyncHandler(async (req, res) => {
     address: address || '',
     availableTime: availableTime || '',
     profilePhoto: profilePhoto || '',
-    createdBy: req.user?.id || null,
+    createdBy: req.user?.role === 'admin' ? null : req.user?.id || null,
   });
 
   res.status(201).json({ success: true, message: 'Service registered successfully', service });
@@ -78,7 +98,7 @@ export const updateService = asyncHandler(async (req, res) => {
   const service = await Service.findByIdAndUpdate(
     req.params.id,
     { ...req.body, updatedAt: Date.now() },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!service) return res.status(404).json({ success: false, message: 'Service not found' });
   res.status(200).json({ success: true, message: 'Service updated successfully', service });

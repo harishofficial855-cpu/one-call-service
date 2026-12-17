@@ -35,15 +35,16 @@ const configuredOrigins = (frontendUrl, frontendUrls) => {
 export const getAllowedOrigins = ({
   frontendUrl = process.env.FRONTEND_URL,
   frontendUrls = process.env.FRONTEND_URLS,
-} = {}) => new Set([
-  ...PRODUCTION_ORIGINS,
-  ...LOCAL_ORIGINS,
-  ...configuredOrigins(frontendUrl, frontendUrls),
-]);
+} = {}) => {
+  return new Set([
+    ...PRODUCTION_ORIGINS,
+    ...LOCAL_ORIGINS,
+    ...configuredOrigins(frontendUrl, frontendUrls),
+  ]);
+};
 
 export const createCorsMiddleware = (options = {}) => {
   const allowedOrigins = getAllowedOrigins(options);
-
   return (req, res, next) => {
     const requestOrigin = req.headers.origin;
     res.vary('Origin');

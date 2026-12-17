@@ -71,6 +71,8 @@ test('hospital provider registrations are public but application review is admin
     });
     assert.equal(submission.status, 201);
     assert.equal(savedApplication.serviceCategory, 'Medical Oxygen Cylinder Supply');
+    assert.equal(savedApplication.mobileNumber, '+919000000000');
+    assert.equal(savedApplication.whatsappNumber, '+919000000000');
     assert.equal(savedApplication.serviceCoverageArea, 'Warangal and Hanamkonda');
     assert.equal(savedApplication.businessLogo.data, `data:image/png;base64,${Buffer.from(pngSignature).toString('base64')}`);
     assert.deepEqual((await submission.json()).registration, {

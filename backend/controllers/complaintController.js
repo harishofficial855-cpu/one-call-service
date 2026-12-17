@@ -82,7 +82,7 @@ export const updateComplaintStatus = asyncHandler(async (req, res) => {
       resolvedAt: status === 'Resolved' ? Date.now() : null,
       updatedAt: Date.now(),
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!complaint) {
@@ -123,7 +123,7 @@ export const addReply = asyncHandler(async (req, res) => {
       },
       updatedAt: Date.now(),
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!complaint) {

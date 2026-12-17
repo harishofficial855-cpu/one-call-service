@@ -2,8 +2,8 @@ import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import User from './models/User.js';
 import Service from './models/Service.js';
-import Location from './models/Location.js';
 import Offer from './models/Offer.js';
+import { ensureConfiguredServiceLocations } from './services/locationBootstrap.js';
 
 dotenv.config();
 
@@ -15,49 +15,11 @@ const seedDatabase = async () => {
     // Clear existing data
     await User.deleteMany({});
     await Service.deleteMany({});
-    await Location.deleteMany({});
     await Offer.deleteMany({});
     console.log('Cleared existing data');
 
-    // Create locations
-    const locations = await Location.insertMany([
-      {
-        name: 'Hasanparthi',
-        city: 'Warangal',
-        state: 'Telangana',
-        coordinates: { type: 'Point', coordinates: [79.143, 17.933] },
-        isActive: true,
-      },
-      {
-        name: 'Bheemaram',
-        city: 'Warangal',
-        state: 'Telangana',
-        coordinates: { type: 'Point', coordinates: [79.542, 17.948] },
-        isActive: true,
-      },
-      {
-        name: 'Kakatiya University Area',
-        city: 'Warangal',
-        state: 'Telangana',
-        coordinates: { type: 'Point', coordinates: [79.607, 17.905] },
-        isActive: true,
-      },
-      {
-        name: 'Hanamkonda',
-        city: 'Warangal',
-        state: 'Telangana',
-        coordinates: { type: 'Point', coordinates: [79.137, 17.985] },
-        isActive: true,
-      },
-      {
-        name: 'Warangal City Centre',
-        city: 'Warangal',
-        state: 'Telangana',
-        coordinates: { type: 'Point', coordinates: [79.59, 17.96] },
-        isActive: true,
-      },
-    ]);
-    console.log('Created locations');
+    await ensureConfiguredServiceLocations();
+    console.log('Configured service locations without deleting existing location data');
 
     // Create sample services
     const services = await Service.insertMany([

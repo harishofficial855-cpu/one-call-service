@@ -5,41 +5,50 @@ import bcrypt from 'bcryptjs';
 import AdminCredential from '../models/AdminCredential.js';
 import adminRoutes from '../routes/adminRoutes.js';
 
-const ENV_KEYS = ['ADMIN_EMAIL', 'ADMIN_PASSWORD_HASH', 'JWT_SECRET'];
+const ENVIRONMENT_KEYS = ['ADMIN_EMAIL', 'ADMIN_PASSWORD_HASH', 'JWT_SECRET'];
 
 const setEnvironment = (values) => {
-  for (const key of ENV_KEYS) {
-    if (!Object.prototype.hasOwnProperty.call(values, key)) continue;
-    if (values[key] === undefined) delete process.env[key];
-    else process.env[key] = values[key];
+  for (const key of ENVIRONMENT_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(values, key)) {
+      if (values[key] === undefined) delete process.env[key];
+      else process.env[key] = values[key];
+    }
   }
 };
 
-const postLogin = async (url, password = 'existing-password') => {
+const login = async (url, email = 'admin@example.test', password = 'stored-admin-password') => {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'admin@example.test', password }),
+    body: JSON.stringify({ email, password }),
   });
   return { response, body: await response.json() };
 };
 
-test('uses an existing admin credential without requiring or replacing a bootstrap hash', async () => {
-  const oldEnvironment = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+test('admin login uses a stored credential and only needs a valid hash to bootstrap a missing record', async () => {
+  const originalEnvironment = Object.fromEntries(
+    ENVIRONMENT_KEYS.map((key) => [key, process.env[key]])
+  );
   const originalFindById = AdminCredential.findById;
   const originalFindByIdAndUpdate = AdminCredential.findByIdAndUpdate;
-  const passwordHash = await bcrypt.hash('existing-password', 4);
-  let credential = { passwordHash };
-  let upsertCount = 0;
-  let credentialReadCount = 0;
+  const storedPasswordHash = await bcrypt.hash('stored-admin-password', 4);
+  const bootstrapPasswordHash = await bcrypt.hash('bootstrap-admin-password', 4);
+  let credential = { passwordHash: storedPasswordHash };
+  let findByIdCalls = 0;
+  let upsertCalls = 0;
 
-  AdminCredential.findById = async () => {
-    credentialReadCount += 1;
+  AdminCredential.findById = async (id) => {
+    assert.equal(id, 'admin');
+    findByIdCalls += 1;
     return credential;
   };
-  AdminCredential.findByIdAndUpdate = async () => {
-    upsertCount += 1;
-    throw new Error('Unexpected credential upsert');
+  AdminCredential.findByIdAndUpdate = async (id, update, options) => {
+    assert.equal(id, 'admin');
+    assert.equal(options.upsert, true);
+    assert.equal(update.$setOnInsert.passwordHash, bootstrapPasswordHash);
+    upsertCalls += 1;
+    credential = { passwordHash: bootstrapPasswordHash };
+    return credential;
   };
 
   const app = express();
@@ -53,37 +62,76 @@ test('uses an existing admin credential without requiring or replacing a bootstr
       server.once('error', reject);
     });
     const url = `http://127.0.0.1:${server.address().port}/api/admin/login`;
+
     setEnvironment({
       ADMIN_EMAIL: 'admin@example.test',
       ADMIN_PASSWORD_HASH: '',
-      JWT_SECRET: 'local-admin-test-secret',
+      JWT_SECRET: 'admin-auth-test-secret',
     });
-
-    let result = await postLogin(url);
+    let result = await login(url);
     assert.equal(result.response.status, 200);
     assert.equal(result.body.user.role, 'admin');
-    assert.equal(upsertCount, 0);
+    assert.equal(upsertCalls, 0);
+
+    setEnvironment({
+      ADMIN_EMAIL: 'admin@example.test',
+      ADMIN_PASSWORD_HASH: 'not-a-bcrypt-hash',
+      JWT_SECRET: 'admin-auth-test-secret',
+    });
+    result = await login(url);
+    assert.equal(result.response.status, 200);
+    assert.equal(upsertCalls, 0);
 
     credential = null;
-    result = await postLogin(url);
+    setEnvironment({
+      ADMIN_EMAIL: 'admin@example.test',
+      ADMIN_PASSWORD_HASH: '',
+      JWT_SECRET: 'admin-auth-test-secret',
+    });
+    result = await login(url);
     assert.equal(result.response.status, 503);
     assert.equal(result.body.message, 'Admin login is unavailable');
-    assert.equal(upsertCount, 0);
+    assert.equal(upsertCalls, 0);
 
-    const readsBeforeInvalidConfiguration = credentialReadCount;
+    setEnvironment({
+      ADMIN_EMAIL: 'admin@example.test',
+      ADMIN_PASSWORD_HASH: '$2b$12$',
+      JWT_SECRET: 'admin-auth-test-secret',
+    });
+    result = await login(url);
+    assert.equal(result.response.status, 503);
+    assert.equal(upsertCalls, 0);
+
+    const readsBeforeInvalidConfiguration = findByIdCalls;
     setEnvironment({
       ADMIN_EMAIL: '',
-      ADMIN_PASSWORD_HASH: '',
-      JWT_SECRET: 'local-admin-test-secret',
+      ADMIN_PASSWORD_HASH: bootstrapPasswordHash,
+      JWT_SECRET: 'admin-auth-test-secret',
     });
-    result = await postLogin(url);
+    result = await login(url);
     assert.equal(result.response.status, 503);
-    assert.equal(upsertCount, 0);
-    assert.equal(credentialReadCount, readsBeforeInvalidConfiguration);
+
+    setEnvironment({
+      ADMIN_EMAIL: 'admin@example.test',
+      ADMIN_PASSWORD_HASH: bootstrapPasswordHash,
+      JWT_SECRET: '',
+    });
+    result = await login(url);
+    assert.equal(result.response.status, 503);
+    assert.equal(findByIdCalls, readsBeforeInvalidConfiguration);
+
+    setEnvironment({
+      ADMIN_EMAIL: 'admin@example.test',
+      ADMIN_PASSWORD_HASH: bootstrapPasswordHash,
+      JWT_SECRET: 'admin-auth-test-secret',
+    });
+    result = await login(url, 'admin@example.test', 'bootstrap-admin-password');
+    assert.equal(result.response.status, 200);
+    assert.equal(upsertCalls, 1);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     AdminCredential.findById = originalFindById;
     AdminCredential.findByIdAndUpdate = originalFindByIdAndUpdate;
-    setEnvironment(oldEnvironment);
+    setEnvironment(originalEnvironment);
   }
 });

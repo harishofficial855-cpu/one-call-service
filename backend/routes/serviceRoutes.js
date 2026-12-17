@@ -12,7 +12,7 @@ router.get('/categories', getServiceCategories);
 router.get('/:id', getServiceById);
 
 // Any logged-in user can register a service (provider or admin)
-router.post('/', authMiddleware, createService);
+router.post('/', authMiddleware, roleMiddleware('provider', 'admin'), createService);
 
 // Only admin can update or delete
 router.put('/:id', authMiddleware, roleMiddleware('admin'), updateService);

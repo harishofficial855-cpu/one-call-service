@@ -8,6 +8,8 @@ const userSchema = new mongoose.Schema(
       required: [true, 'Please provide a name'],
       trim: true,
     },
+    firstName: { type: String, trim: true, maxlength: 80 },
+    lastName: { type: String, trim: true, maxlength: 80 },
     email: {
       type: String,
       required: [true, 'Please provide an email'],
@@ -17,19 +19,25 @@ const userSchema = new mongoose.Schema(
     },
     password: {
       type: String,
-      required: [true, 'Please provide a password'],
+      required: function requireLocalPassword() { return this.authProvider !== 'google'; },
       minlength: 6,
       select: false,
     },
+    authProvider: { type: String, enum: ['local', 'google'], default: 'local' },
+    googleId: { type: String, sparse: true, unique: true, select: false },
+    passwordResetTokenHash: { type: String, select: false },
+    passwordResetExpiresAt: { type: Date, select: false },
     phone: {
       type: String,
-      required: [true, 'Please provide a phone number'],
+      required: function requireLocalPhone() { return this.authProvider !== 'google'; },
     },
     role: {
       type: String,
       enum: ['customer', 'provider', 'admin'],
       default: 'customer',
     },
+    approvalStatus: { type: String, enum: ['Pending', 'Approved', 'Rejected'], default: 'Approved' },
+    rejectionReason: { type: String, maxlength: 500, default: '' },
     profilePhoto: {
       type: String,
       default: '',
@@ -37,6 +45,7 @@ const userSchema = new mongoose.Schema(
     address: {
       street: String,
       area: String,
+      state: String,
       city: String,
       pincode: String,
       latitude: Number,
@@ -56,26 +65,17 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
-    createdAt: {
-      type: Date,
-      default: Date.now,
-    },
-    updatedAt: {
-      type: Date,
-      default: Date.now,
-    },
   },
   { timestamps: true }
 );
 
 // Hash password before saving
-userSchema.pre('save', async function (next) {
+userSchema.pre('save', async function hashPassword() {
   if (!this.isModified('password')) {
-    return next();
+    return;
   }
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
-  next();
 });
 
 // Method to compare passwords

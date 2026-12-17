@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, Clock3, ClipboardList, MapPin } from 'lucide-react';
+import { CalendarDays, Clock3, ClipboardList, MapPin, Star } from 'lucide-react';
 import api from '../services/api';
+import { connectRealtime } from '../services/realtime';
 
 const STATUSES = ['Pending', 'Confirmed', 'Provider Assigned', 'On The Way', 'Service Started', 'Completed', 'Cancelled'];
 
@@ -10,7 +11,11 @@ export default function MyBookings() {
   const [filter, setFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [realtimeError, setRealtimeError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [reviewDrafts, setReviewDrafts] = useState({});
+  const [reviewError, setReviewError] = useState('');
+  const [reviewBusyId, setReviewBusyId] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -29,6 +34,42 @@ export default function MyBookings() {
       });
     return () => { active = false; };
   }, [filter, reloadKey]);
+
+  useEffect(() => {
+    const socket = connectRealtime();
+    if (!socket) return undefined;
+    socket.on('notification:new', (notification) => {
+      if (notification.bookingId) setReloadKey((current) => current + 1);
+    });
+    socket.on('connect_error', () => setRealtimeError('Live booking updates are unavailable. Refresh to check the latest status.'));
+    return () => socket.disconnect();
+  }, []);
+
+  const updateReviewDraft = (bookingId, field, value) => {
+    setReviewDrafts((current) => ({
+      ...current,
+      [bookingId]: { rating: '', comment: '', ...current[bookingId], [field]: value },
+    }));
+  };
+
+  const submitReview = async (event, booking) => {
+    event.preventDefault();
+    const draft = reviewDrafts[booking._id] || { rating: '', comment: '' };
+    setReviewBusyId(booking._id);
+    setReviewError('');
+    try {
+      await api.post('/reviews', {
+        bookingId: booking._id,
+        rating: Number(draft.rating),
+        comment: draft.comment,
+      });
+      setReloadKey((current) => current + 1);
+    } catch (requestError) {
+      setReviewError(requestError.response?.data?.message || 'Your review could not be submitted.');
+    } finally {
+      setReviewBusyId('');
+    }
+  };
 
   return (
     <section className="min-h-[60vh] bg-slate-50 py-8 sm:py-12">
@@ -52,6 +93,7 @@ export default function MyBookings() {
             </button>
           ))}
         </div>
+        {realtimeError && <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{realtimeError}</p>}
 
         {error ? (
           <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
@@ -94,6 +136,30 @@ export default function MyBookings() {
                   </div>
                 </dl>
                 {booking.paymentStatus && <p className="mt-4 text-xs text-slate-500">Payment status: <span className="font-semibold text-slate-700">{booking.paymentStatus}</span></p>}
+                {booking.status === 'Completed' && (booking.rating ? (
+                  <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-emerald-800">
+                    <Star className="h-4 w-4 fill-amber-400 text-amber-400" /> Your verified service review: {booking.rating}/5
+                  </p>
+                ) : (
+                  <form onSubmit={(event) => submitReview(event, booking)} className="mt-5 space-y-3 rounded-xl bg-blue-50 p-4">
+                    <p className="text-sm font-bold text-slate-800">Review your completed service</p>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Rating
+                      <select required value={reviewDrafts[booking._id]?.rating || ''} onChange={(event) => updateReviewDraft(booking._id, 'rating', event.target.value)} className="input-field mt-1">
+                        <option value="" disabled>Choose a rating</option>
+                        {[5, 4, 3, 2, 1].map((rating) => <option key={rating} value={rating}>{rating} star{rating === 1 ? '' : 's'}</option>)}
+                      </select>
+                    </label>
+                    <label className="block text-sm font-semibold text-slate-700">
+                      Feedback (optional)
+                      <textarea value={reviewDrafts[booking._id]?.comment || ''} onChange={(event) => updateReviewDraft(booking._id, 'comment', event.target.value)} maxLength={2000} rows={3} className="input-field mt-1" />
+                    </label>
+                    {reviewError && <p role="alert" className="text-sm text-red-700">{reviewError}</p>}
+                    <button type="submit" disabled={reviewBusyId === booking._id || !reviewDrafts[booking._id]?.rating} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+                      {reviewBusyId === booking._id ? 'Submitting...' : 'Submit review'}
+                    </button>
+                  </form>
+                ))}
               </article>
             ))}
           </div>

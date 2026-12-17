@@ -1,7 +1,25 @@
+import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
 import Service from '../models/Service.js';
-import Notification from '../models/Notification.js';
+import Provider from '../models/Provider.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { findEligibleProviders } from '../services/bookingEligibility.js';
+import { createNotifications } from '../services/notifications.js';
+import { emitToUser } from '../services/realtime.js';
+
+const dateInKolkata = (date = new Date()) => {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return { date: `${values.year}-${values.month}-${values.day}`, time: `${values.hour}:${values.minute}` };
+};
 
 export const createBooking = asyncHandler(async (req, res) => {
   const {
@@ -10,63 +28,162 @@ export const createBooking = asyncHandler(async (req, res) => {
     timeSlot,
     location,
     customerDetails,
-    serviceAmount,
-    discount = 0,
     instructions = '',
     paymentMethod = 'Cash on Service',
-  } = req.body;
-
-  if (!serviceId || !date || !timeSlot || !serviceAmount) {
-    return res.status(400).json({
-      success: false,
-      message: 'Missing required fields',
-    });
+  } = req.body || {};
+  const dateValue = typeof date === 'string' ? date : '';
+  const timeValue = typeof timeSlot === 'string' ? timeSlot : '';
+  if (
+    !mongoose.isValidObjectId(serviceId) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(dateValue) ||
+    !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(timeValue) ||
+    !location || typeof location !== 'object' ||
+    !customerDetails || typeof customerDetails !== 'object'
+  ) {
+    return res.status(400).json({ success: false, message: 'Choose a valid service, date, time, address, and contact details.' });
   }
 
-  const service = await Service.findById(serviceId);
+  const bookingDate = new Date(`${dateValue}T00:00:00.000Z`);
+  if (Number.isNaN(bookingDate.getTime()) || bookingDate.toISOString().slice(0, 10) !== dateValue) {
+    return res.status(400).json({ success: false, message: 'Enter a valid booking date.' });
+  }
+  const currentKolkata = dateInKolkata();
+  if (dateValue < currentKolkata.date || (dateValue === currentKolkata.date && timeValue <= currentKolkata.time)) {
+    return res.status(400).json({ success: false, message: 'Choose a future date and time in India Standard Time.' });
+  }
+
+  const address = {};
+  for (const field of ['street', 'area', 'city', 'pincode', 'landmark']) {
+    const value = location[field] === undefined ? '' : location[field];
+    if (typeof value !== 'string' || value.length > (field === 'landmark' ? 200 : 160)) {
+      return res.status(400).json({ success: false, message: 'Service address contains invalid or overly long fields.' });
+    }
+    address[field] = value.trim();
+  }
+  if (!address.street || !address.area || !address.city || !/^[0-9]{4,10}$/.test(address.pincode)) {
+    return res.status(400).json({ success: false, message: 'Street, area, city, and a valid postal code are required.' });
+  }
+
+  const fullName = typeof customerDetails.fullName === 'string' ? customerDetails.fullName.trim() : '';
+  const phone = typeof customerDetails.phone === 'string' ? customerDetails.phone.trim() : '';
+  const email = typeof customerDetails.email === 'string' ? customerDetails.email.trim().toLowerCase() : '';
+  if (
+    !fullName || fullName.length > 160 ||
+    !/^[+()\d\s-]{7,30}$/.test(phone) ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  ) {
+    return res.status(400).json({ success: false, message: 'Enter valid customer contact details.' });
+  }
+  if (typeof instructions !== 'string' || instructions.length > 2000) {
+    return res.status(400).json({ success: false, message: 'Instructions cannot exceed 2,000 characters.' });
+  }
+  if (paymentMethod !== 'Cash on Service') {
+    return res.status(503).json({ success: false, message: 'Online service payments are not configured. Choose cash on service.' });
+  }
+
+  const service = await Service.findOne({ _id: serviceId, isActive: true });
   if (!service) {
-    return res.status(404).json({
-      success: false,
-      message: 'Service not found',
-    });
+    return res.status(404).json({ success: false, message: 'Active service listing was not found.' });
   }
 
-  const finalAmount = serviceAmount - discount;
+  const eligibleProviders = await findEligibleProviders(service.category, address);
+  if (!eligibleProviders.length) {
+    return res.status(409).json({ success: false, message: 'No approved provider currently covers this service and location.' });
+  }
+  const busyProviderIds = await Booking.distinct('providerId', {
+    providerId: { $in: eligibleProviders.map((provider) => provider._id) },
+    date: bookingDate,
+    timeSlot: timeValue,
+    $or: [
+      { slotReserved: true },
+      {
+        slotReserved: { $exists: false },
+        status: { $in: ['Confirmed', 'Provider Assigned', 'On The Way', 'Service Started'] },
+      },
+    ],
+  });
+  const busyProviderSet = new Set(busyProviderIds.map(String));
+  const availableProviders = eligibleProviders.filter((provider) => !busyProviderSet.has(String(provider._id)));
+  if (!availableProviders.length) {
+    return res.status(409).json({ success: false, message: 'No approved provider is available for that date and time. Choose another slot.' });
+  }
+  const slotAlreadyRequested = await Booking.exists({
+    customerId: req.user.id,
+    serviceId,
+    date: bookingDate,
+    timeSlot: timeValue,
+    $or: [
+      { activeSlot: true },
+      {
+        activeSlot: { $exists: false },
+        status: { $nin: ['Completed', 'Cancelled'] },
+      },
+    ],
+  });
+  if (slotAlreadyRequested) {
+    return res.status(409).json({ success: false, message: 'You already have an active request for this service and time.' });
+  }
 
   const booking = new Booking({
     customerId: req.user.id,
     serviceId,
     serviceName: service.name,
     category: service.category,
-    date: new Date(date),
-    timeSlot,
-    location,
+    date: bookingDate,
+    timeSlot: timeValue,
+    location: address,
+    eligibleProviderIds: availableProviders.map((provider) => provider._id),
     customerDetails: {
-      fullName: customerDetails.fullName || '',
-      phone: customerDetails.phone || req.user.phone || '',
-      email: customerDetails.email || req.user.email || '',
+      fullName,
+      phone,
+      email,
     },
-    serviceAmount,
-    discount,
-    finalAmount,
-    instructions,
+    serviceAmount: service.basePrice,
+    discount: 0,
+    finalAmount: service.basePrice,
+    instructions: instructions.trim(),
     paymentMethod,
     status: 'Pending',
   });
 
-  await booking.save();
+  try {
+    await booking.save();
+  } catch (error) {
+    if (error.code === 11000) {
+      return res.status(409).json({ success: false, message: 'This booking slot is already active. Choose a different time.' });
+    }
+    throw error;
+  }
 
-  // Create notification
-  const notification = new Notification({
-    userId: req.user.id,
-    type: 'Booking Created',
-    title: 'Booking Created',
-    message: `Your booking for ${service.name} has been created`,
-    bookingId: booking._id,
-  });
-  await notification.save();
+  const providerUsers = await Provider.find({ _id: { $in: booking.eligibleProviderIds } }).select('userId');
+  await createNotifications([
+    {
+      userId: req.user.id,
+      type: 'Booking Created',
+      title: 'Booking request submitted',
+      message: `Your request for ${service.name} is waiting for an approved provider.`,
+      bookingId: booking._id,
+    },
+    ...providerUsers.map(({ userId }) => ({
+      userId,
+      type: 'Booking Created',
+      title: 'New service request',
+      message: `${service.name} requested in ${address.area}, ${address.city}.`,
+      bookingId: booking._id,
+    })),
+  ]);
+  providerUsers.forEach(({ userId }) => emitToUser(userId, 'booking:request', {
+    _id: booking._id,
+    bookingId: booking.bookingId,
+    serviceName: booking.serviceName,
+    category: booking.category,
+    date: booking.date,
+    timeSlot: booking.timeSlot,
+    location: { area: address.area, city: address.city },
+    customerName: fullName,
+  }));
 
-  res.status(201).json({
+  return res.status(201).json({
     success: true,
     message: 'Booking created successfully',
     booking,
@@ -79,7 +196,7 @@ export const getBookingById = asyncHandler(async (req, res) => {
 
   const booking = await Booking.findById(id)
     .populate('serviceId', 'name category basePrice')
-    .populate('providerId', 'name phone');
+    .populate({ path: 'providerId', populate: { path: 'userId', select: 'name phone' } });
 
   if (!booking) {
     return res.status(404).json({
@@ -113,7 +230,7 @@ export const getMyBookings = asyncHandler(async (req, res) => {
 
   const bookings = await Booking.find(filter)
     .populate('serviceId', 'name category basePrice')
-    .populate('providerId', 'name phone rating')
+    .populate({ path: 'providerId', populate: { path: 'userId', select: 'name phone' } })
     .sort({ createdAt: -1 });
 
   res.status(200).json({
@@ -125,7 +242,10 @@ export const getMyBookings = asyncHandler(async (req, res) => {
 
 export const updateBookingStatus = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const { status } = req.body;
+  const { status } = req.body || {};
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(400).json({ success: false, message: 'Booking ID is invalid.' });
+  }
 
   const validStatuses = [
     'Pending',
@@ -156,19 +276,34 @@ export const updateBookingStatus = asyncHandler(async (req, res) => {
   booking.status = status;
   if (status === 'Completed') {
     booking.completedAt = Date.now();
+    booking.activeSlot = false;
+    booking.slotReserved = false;
+  }
+  if (status === 'Cancelled') {
+    booking.activeSlot = false;
+    booking.slotReserved = false;
   }
 
   await booking.save();
 
-  // Create notification
-  const notification = new Notification({
+  const notificationType = status === 'Completed'
+    ? 'Service Completed'
+    : status === 'Cancelled'
+      ? 'Booking Cancelled'
+      : status === 'On The Way'
+        ? 'Provider On The Way'
+        : status === 'Service Started'
+          ? 'Service Started'
+          : status === 'Provider Assigned'
+            ? 'Booking Confirmed'
+            : 'Booking Created';
+  await createNotifications([{
     userId: booking.customerId,
-    type: `Booking ${status}`,
-    title: `Booking Status Updated`,
-    message: `Your booking status has been updated to ${status}`,
+    type: notificationType,
+    title: 'Booking status updated',
+    message: `Your booking status has been updated to ${status}.`,
     bookingId: booking._id,
-  });
-  await notification.save();
+  }]);
 
   res.status(200).json({
     success: true,
@@ -179,8 +314,11 @@ export const updateBookingStatus = asyncHandler(async (req, res) => {
 
 export const cancelBooking = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const { cancelReason } = req.body;
+  const { cancelReason } = req.body || {};
 
+  if (!mongoose.isValidObjectId(id)) {
+    return res.status(400).json({ success: false, message: 'Booking ID is invalid.' });
+  }
   const booking = await Booking.findById(id);
 
   if (!booking) {
@@ -188,6 +326,9 @@ export const cancelBooking = asyncHandler(async (req, res) => {
       success: false,
       message: 'Booking not found',
     });
+  }
+  if (req.user.role !== 'admin' && booking.customerId.toString() !== req.user.id) {
+    return res.status(403).json({ success: false, message: 'You can only cancel your own booking.' });
   }
 
   if (booking.status === 'Cancelled') {
@@ -203,26 +344,42 @@ export const cancelBooking = asyncHandler(async (req, res) => {
       message: 'Cannot cancel a completed booking',
     });
   }
+  if (!['Pending', 'Confirmed', 'Provider Assigned'].includes(booking.status)) {
+    return res.status(409).json({ success: false, message: 'This booking can no longer be cancelled.' });
+  }
 
-  booking.status = 'Cancelled';
-  booking.cancelReason = cancelReason || '';
+  const reason = typeof cancelReason === 'string' ? cancelReason.trim() : '';
+  if (reason.length > 500) return res.status(400).json({ success: false, message: 'Cancellation reason cannot exceed 500 characters.' });
+  const cancelledBooking = await Booking.findOneAndUpdate(
+    { _id: id, customerId: req.user.role === 'admin' ? booking.customerId : req.user.id, status: booking.status },
+    { $set: { status: 'Cancelled', cancelReason: reason, activeSlot: false, slotReserved: false } },
+    { returnDocument: 'after', runValidators: true }
+  );
+  if (!cancelledBooking) return res.status(409).json({ success: false, message: 'Booking status changed before cancellation.' });
 
-  await booking.save();
-
-  // Create notification
-  const notification = new Notification({
-    userId: booking.customerId,
+  const notifications = [{
+    userId: cancelledBooking.customerId,
     type: 'Booking Cancelled',
-    title: 'Booking Cancelled',
-    message: 'Your booking has been cancelled',
-    bookingId: booking._id,
-  });
-  await notification.save();
+    title: 'Booking cancelled',
+    message: 'Your booking has been cancelled.',
+    bookingId: cancelledBooking._id,
+  }];
+  if (cancelledBooking.providerId) {
+    const provider = await Provider.findById(cancelledBooking.providerId).select('userId');
+    if (provider) notifications.push({
+      userId: provider.userId,
+      type: 'Booking Cancelled',
+      title: 'Booking cancelled',
+      message: `Booking ${cancelledBooking.bookingId} was cancelled.`,
+      bookingId: cancelledBooking._id,
+    });
+  }
+  await createNotifications(notifications);
 
-  res.status(200).json({
+  return res.status(200).json({
     success: true,
     message: 'Booking cancelled successfully',
-    booking,
+    booking: cancelledBooking,
   });
 });
 

@@ -10,6 +10,7 @@ import api from '../services/api';
 import ServiceCardMenu from '../components/ServiceCardMenu';
 import EditServiceModal from '../components/EditServiceModal';
 import Toast from '../components/Toast';
+import { SERVICE_AREAS } from '../seo/servicePages';
 
 const CATEGORY_ICONS = [
   [/haircut/i, Scissors],
@@ -44,27 +45,24 @@ function Hero({ onSearch }) {
   };
 
   return (
-    <section className="relative isolate overflow-hidden bg-[#0b1d3b]">
-      <img
-        src="https://images.unsplash.com/photo-1621905251918-48416bd8575a?auto=format&fit=crop&w=2200&q=85"
-        alt="Home-service professional working on an electrical repair"
-        className="absolute inset-0 -z-20 h-full w-full object-cover object-center"
-      />
-      <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#071a3c]/95 via-[#0c2a59]/80 to-[#0c2a59]/25" />
-      <div className="container-custom flex min-h-[520px] items-center py-16 sm:min-h-[600px] lg:min-h-[640px]">
-        <div className="max-w-2xl">
-          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-sm font-semibold text-blue-100 backdrop-blur">
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-            Home services, made simple
+    <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#09264D] via-[#123C78] to-[#2859A8]">
+      <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-32 h-96 w-96 rounded-full border-[48px] border-white/5" />
+      <div aria-hidden="true" className="pointer-events-none absolute -bottom-36 right-1/4 h-80 w-80 rounded-full bg-[#FFC928]/15 blur-3xl" />
+      <div aria-hidden="true" className="pointer-events-none absolute left-[-6rem] top-1/3 h-72 w-72 rounded-full bg-blue-300/10 blur-3xl" />
+      <div className="container-custom relative flex min-h-[480px] items-center py-14 sm:min-h-[540px] sm:py-20">
+        <div className="max-w-3xl">
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-semibold text-blue-100 backdrop-blur">
+            <Sparkles className="h-4 w-4 text-[#FFC928]" aria-hidden="true" />
+            ONE CALL SERVICE
           </div>
-          <h1 className="max-w-xl text-4xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl lg:text-6xl">
-            Your Home,
-            <span className="block text-blue-200">Our Priority</span>
+          <h1 className="max-w-2xl text-4xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl lg:text-6xl">
+            Your City, Your Service,
+            <span className="block text-[#FFC928]">One Call!</span>
           </h1>
-          <p className="mt-5 max-w-lg text-base leading-7 text-blue-50/90 sm:text-lg">
-            Find a service that fits your needs and connect with local professionals.
+          <p className="mt-5 max-w-xl text-base leading-7 text-blue-50/90 sm:text-lg">
+            Find trusted local professionals for your everyday needs.
           </p>
-          <form onSubmit={submitSearch} className="mt-8 flex max-w-xl flex-col gap-2 rounded-2xl bg-white p-2 shadow-2xl shadow-blue-950/30 sm:flex-row">
+          <form onSubmit={submitSearch} className="mt-8 flex max-w-2xl flex-col gap-2 rounded-2xl bg-white p-2 shadow-2xl shadow-blue-950/30 transition-shadow focus-within:shadow-[#FFC928]/20 sm:flex-row">
             <label className="flex min-w-0 flex-1 items-center gap-3 px-3">
               <Search className="h-5 w-5 shrink-0 text-blue-600" aria-hidden="true" />
               <span className="sr-only">Search services</span>
@@ -72,20 +70,25 @@ function Hero({ onSearch }) {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="What service do you need?"
-                className="min-w-0 flex-1 py-3 text-sm text-slate-800 outline-none placeholder:text-slate-400"
+                className="min-w-0 flex-1 py-3 text-sm text-[#172033] outline-none placeholder:text-slate-400"
               />
             </label>
-            <button type="submit" className="rounded-xl bg-blue-700 px-6 py-3 font-bold text-white transition hover:bg-blue-800 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2">
-              Find a service
+            <button type="submit" className="rounded-xl bg-[#123C78] px-6 py-3 font-bold text-white transition hover:bg-[#09264D] focus:outline-none focus:ring-2 focus:ring-[#FFC928] focus:ring-offset-2">
+              Explore services
             </button>
           </form>
-          <button
-            type="button"
-            onClick={() => navigate('/services')}
-            className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-white/90 transition hover:text-white"
-          >
-            Browse all available services <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <button
+              type="button"
+              onClick={() => navigate('/services')}
+              className="inline-flex items-center gap-2 text-sm font-semibold text-white/90 transition hover:text-white"
+            >
+              Browse all available services <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <Link to="/register-provider" className="inline-flex items-center gap-2 text-sm font-semibold text-[#FFC928] transition hover:text-white">
+              Register as a service provider <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
       </div>
     </section>
@@ -161,8 +164,11 @@ export function ServiceCard({ service, onDeleted, onEdit }) {
 
 export default function Home() {
   const [services, setServices] = useState([]);
+  const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [locationsLoading, setLocationsLoading] = useState(true);
+  const [locationsError, setLocationsError] = useState('');
   const [editService, setEditService] = useState(null);
   const [toast, setToast] = useState(null);
   const navigate = useNavigate();
@@ -178,6 +184,21 @@ export default function Home() {
       })
       .finally(() => {
         if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.get('/locations')
+      .then(({ data }) => {
+        if (active) setLocations(data.locations || []);
+      })
+      .catch(() => {
+        if (active) setLocationsError('We could not load service areas right now. Please try again shortly.');
+      })
+      .finally(() => {
+        if (active) setLocationsLoading(false);
       });
     return () => { active = false; };
   }, []);
@@ -285,10 +306,65 @@ export default function Home() {
         </div>
       </section>
 
+      <section className="bg-white py-12 sm:py-16">
+        <div className="container-custom">
+          <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-700">Browse by location</p>
+          <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900">Local service pages</h2>
+          <p className="mt-2 max-w-2xl text-slate-600">Explore current listings for these service categories in Warangal and Hanamkonda.</p>
+          <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {SERVICE_AREAS.map((area) => (
+              <Link
+                key={area.slug}
+                to={area.path}
+                className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm font-bold text-slate-800 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800"
+              >
+                {area.name} in {area.city}
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="bg-[#F2F7FF] py-12 sm:py-16">
+        <div className="container-custom">
+          <p className="text-sm font-bold uppercase tracking-[0.16em] text-[#123C78]">Where we serve</p>
+          <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-[#172033]">Our service areas</h2>
+          <p className="mt-2 max-w-2xl text-slate-600">Explore the locations currently available in the One Call Service directory.</p>
+          {locationsError ? (
+            <p role="alert" className="mt-6 rounded-2xl border border-red-200 bg-white p-5 text-sm text-red-800">{locationsError}</p>
+          ) : locationsLoading ? (
+            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {Array.from({ length: 4 }, (_, index) => <div key={index} className="h-24 animate-pulse rounded-2xl bg-white" />)}
+            </div>
+          ) : locations.length ? (
+            <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {locations.map((location) => {
+                const area = location.area || location.locality || location.name;
+                return (
+                  <Link
+                    key={location.id || location._id}
+                    to={`/services?location=${encodeURIComponent(area || location.city || '')}`}
+                    className="group rounded-2xl border border-blue-100 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-[#123C78]/40 hover:shadow-lg"
+                  >
+                    <span className="flex items-center gap-2 text-sm font-bold text-[#123C78]">
+                      <MapPin className="h-4 w-4 text-[#FFC928]" aria-hidden="true" />
+                      {area}
+                    </span>
+                    <span className="mt-2 block text-sm text-slate-500">{[location.city, location.state].filter(Boolean).join(', ')}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="mt-6 rounded-2xl border border-blue-100 bg-white p-5 text-sm text-slate-600">No service areas are currently listed.</p>
+          )}
+        </div>
+      </section>
+
       <section className="container-custom py-14 sm:py-20">
         <div className="rounded-3xl bg-gradient-to-br from-blue-950 via-blue-800 to-blue-700 px-6 py-10 text-white sm:px-10 sm:py-12">
           <div className="max-w-3xl">
-            <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-200">One Call Service</p>
+            <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-200">One Call. Every Service.</p>
             <h2 className="mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">A simpler way to find the help you need.</h2>
             <p className="mt-4 max-w-2xl leading-7 text-blue-100">Explore current listings, review the service details, and book directly through One Call Service.</p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">

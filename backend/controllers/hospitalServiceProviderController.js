@@ -187,7 +187,7 @@ export const updateHospitalServiceProviderStatus = async (req, res, next) => {
     const registration = await HospitalServiceProvider.findByIdAndUpdate(
       req.params.id,
       { status },
-      { new: true, runValidators: true }
+      { returnDocument: 'after', runValidators: true }
     ).select('-businessLogo.data -servicePhotos.data -documents.data');
     if (!registration) return res.status(404).json({ message: 'Hospital service provider registration not found.' });
     res.json({ registration });

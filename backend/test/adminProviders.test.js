@@ -34,17 +34,20 @@ test('admin provider listing returns profile and legacy accounts without exposin
       name: 'Profile Provider',
       email: 'profile@example.test',
       phone: '9000000001',
-      approvalStatus: 'Pending',
-      rejectionReason: '',
+      approvalStatus: 'Approved',
     },
     serviceCategory: 'Plumber',
     location: 'Warangal',
     isVerified: false,
     isActive: true,
-    approvalStatus: 'Pending',
     createdAt: new Date('2025-01-02T00:00:00.000Z'),
     bankDetails: { accountNumber: 'must-not-be-selected' },
     documents: { aadhar: 'must-not-be-selected' },
+  };
+  const duplicateProfile = {
+    ...profile,
+    _id: '507f1f77bcf86cd799439014',
+    createdAt: new Date('2024-12-31T00:00:00.000Z'),
   };
   const legacyUser = {
     _id: '507f1f77bcf86cd799439013',
@@ -54,23 +57,23 @@ test('admin provider listing returns profile and legacy accounts without exposin
     serviceCategory: 'House Cleaning',
     serviceLocation: 'Hanamkonda',
     experience: '5 years',
-    isActive: true,
+    isActive: false,
     approvalStatus: 'Rejected',
     rejectionReason: 'Original rejection reason',
     createdAt: new Date('2024-12-01T00:00:00.000Z'),
   };
-  const matchedUser = {
+  const profileUser = {
     _id: userId,
     name: 'Profile Provider',
     email: 'profile@example.test',
     phone: '9000000001',
-    approvalStatus: 'Pending',
+    approvalStatus: 'Approved',
     createdAt: new Date('2025-01-02T00:00:00.000Z'),
   };
 
   process.env.JWT_SECRET = 'admin-provider-list-test-secret';
   Provider.find = () => queryFor(
-    [profile],
+    [profile, duplicateProfile],
     (fields) => { providerProjection = fields; },
     (path, fields) => {
       assert.equal(path, 'userId');
@@ -79,7 +82,7 @@ test('admin provider listing returns profile and legacy accounts without exposin
   );
   User.find = (filter) => {
     assert.deepEqual(filter, { role: 'provider' });
-    return queryFor([matchedUser, legacyUser], (fields) => { userProjection = fields; });
+    return queryFor([profileUser, legacyUser], (fields) => { userProjection = fields; });
   };
 
   const app = express();
@@ -111,23 +114,26 @@ test('admin provider listing returns profile and legacy accounts without exposin
     assert.equal(body.count, 2);
     assert.equal(body.providers[0].registrationSource, 'Provider profile');
     assert.equal(body.providers[0].userId.name, 'Profile Provider');
-    assert.equal(body.providers[0].approvalStatus, 'Pending');
-    assert.equal(body.providers[0].isVerified, false);
     assert.equal(body.providers[1].registrationSource, 'Legacy user registration');
     assert.equal(body.providers[1].userId.name, 'Legacy Provider');
-    assert.equal(body.providers[1].approvalStatus, 'Rejected');
-    assert.equal(body.providers[1].rejectionReason, 'Original rejection reason');
-    assert.equal(body.providers[1].isActive, true);
-    assert.equal(body.providers[1].isVerified, null);
     assert.equal(body.providers.filter((provider) => provider.userId._id === userId).length, 1);
     assert.equal(body.providers[0]._id, profile._id);
+    assert.equal(body.providers[0].approvalStatus, 'Approved');
+    assert.equal(body.providers[0].isVerified, false);
+    assert.equal(body.providers[1].isVerified, null);
     assert.equal(body.providers[1]._id, legacyUser._id);
+    assert.equal(body.providers[1].isActive, false);
+    assert.equal(body.providers[1].approvalStatus, 'Rejected');
+    assert.equal(body.providers[1].rejectionReason, 'Original rejection reason');
+    assert.equal(body.providers.filter((provider) => provider.userId._id === userId).length, 1);
     assert.equal('bankDetails' in body.providers[0], false);
     assert.equal('documents' in body.providers[0], false);
     assert.doesNotMatch(providerProjection, /bankDetails|documents/);
+    assert.match(providerProjection, /isVerified/);
     assert.match(populateProjection, /approvalStatus/);
     assert.match(populateProjection, /rejectionReason/);
     assert.doesNotMatch(userProjection, /password|googleId/);
+    assert.match(userProjection, /approvalStatus/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     Provider.find = originalProviderFind;

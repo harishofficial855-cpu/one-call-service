@@ -3,6 +3,7 @@ import {
   loginAdmin,
   requestAdminPasswordReset,
   resetAdminPassword,
+  renameResendApiKey,
   getDashboardStats,
   getAllCustomers,
   getCustomerById,
@@ -14,19 +15,32 @@ import {
 import { authMiddleware, roleMiddleware } from '../middleware/auth.js';
 import { adminLoginRateLimit } from '../middleware/adminLoginRateLimit.js';
 import { adminPasswordResetRateLimit } from '../middleware/adminPasswordResetRateLimit.js';
-import { getAnalyticsReport } from '../controllers/trackingController.js';
+import {
+  getAnalyticsReport,
+  getLeadAnalytics,
+  getLeadAiSummary,
+  getLeadEventDetails,
+} from '../controllers/trackingController.js';
+import { getRegistrations, updateRegistrationStatus } from '../controllers/adminRegistrationController.js';
+import { trackingRateLimit } from '../middleware/trackingRateLimit.js';
 
 const router = express.Router();
 
 router.post('/login', adminLoginRateLimit, loginAdmin);
 router.post('/password-reset/request', adminPasswordResetRateLimit, requestAdminPasswordReset);
 router.post('/password-reset/confirm', adminPasswordResetRateLimit, resetAdminPassword);
+router.post('/email/resend-api-key/rename', authMiddleware, roleMiddleware('admin'), renameResendApiKey);
 router.get('/stats', authMiddleware, roleMiddleware('admin'), getDashboardStats);
 router.get('/analytics', authMiddleware, roleMiddleware('admin'), getAnalyticsReport);
+router.get('/leads', authMiddleware, roleMiddleware('admin'), getLeadAnalytics);
+router.get('/leads/summary', authMiddleware, roleMiddleware('admin'), trackingRateLimit, getLeadAiSummary);
+router.get('/leads/:id', authMiddleware, roleMiddleware('admin'), getLeadEventDetails);
 router.get('/customers', authMiddleware, roleMiddleware('admin'), getAllCustomers);
 router.get('/customers/:id', authMiddleware, roleMiddleware('admin'), getCustomerById);
 router.get('/providers', authMiddleware, roleMiddleware('admin'), getAllProviders);
 router.put('/providers/:id/verify', authMiddleware, roleMiddleware('admin'), verifyProvider);
+router.get('/registrations', authMiddleware, roleMiddleware('admin'), getRegistrations);
+router.patch('/registrations/:role/:id', authMiddleware, roleMiddleware('admin'), updateRegistrationStatus);
 router.put('/users/:id/activate', authMiddleware, roleMiddleware('admin'), activateUser);
 router.delete('/users/:id', authMiddleware, roleMiddleware('admin'), deleteUser);
 

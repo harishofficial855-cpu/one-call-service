@@ -1,49 +1,43 @@
 import Payment from '../models/Payment.js';
 import Booking from '../models/Booking.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import mongoose from 'mongoose';
 
 export const createPayment = asyncHandler(async (req, res) => {
-  const {
-    bookingId,
-    amount,
-    paymentMethod = 'Cash on Service',
-    transactionId = '',
-  } = req.body;
-
-  if (!bookingId || !amount) {
-    return res.status(400).json({
+  const { bookingId, paymentMethod = 'Cash on Service' } = req.body || {};
+  if (!mongoose.isValidObjectId(bookingId)) {
+    return res.status(400).json({ success: false, message: 'A valid booking ID is required.' });
+  }
+  if (paymentMethod !== 'Cash on Service') {
+    return res.status(503).json({
       success: false,
-      message: 'Booking ID and amount are required',
+      message: 'Online service payments are not configured. No payment has been recorded.',
     });
   }
 
-  const booking = await Booking.findById(bookingId);
-
+  const booking = await Booking.findOne({ _id: bookingId, customerId: req.user.id });
   if (!booking) {
-    return res.status(404).json({
-      success: false,
-      message: 'Booking not found',
-    });
+    return res.status(404).json({ success: false, message: 'Booking not found for this customer.' });
+  }
+  if (booking.status === 'Cancelled') {
+    return res.status(409).json({ success: false, message: 'A cancelled booking cannot be paid.' });
+  }
+  if (booking.paymentStatus === 'Paid') {
+    return res.status(409).json({ success: false, message: 'This booking has already been paid.' });
   }
 
   const payment = new Payment({
     bookingId,
     customerId: req.user.id,
-    amount,
+    amount: booking.finalAmount,
     paymentMethod,
-    transactionId,
-    status: paymentMethod === 'Cash on Service' ? 'Pending' : 'Paid',
-    paymentDate: paymentMethod === 'Cash on Service' ? null : Date.now(),
+    status: 'Pending',
+    paymentDate: null,
   });
 
   await payment.save();
 
-  if (paymentMethod === 'Online Payment') {
-    booking.paymentStatus = 'Paid';
-    await booking.save();
-  }
-
-  res.status(201).json({
+  return res.status(201).json({
     success: true,
     message: 'Payment recorded successfully',
     payment,
@@ -60,6 +54,9 @@ export const getPaymentById = asyncHandler(async (req, res) => {
       success: false,
       message: 'Payment not found',
     });
+  }
+  if (payment.customerId.toString() !== req.user.id && req.user.role !== 'admin') {
+    return res.status(403).json({ success: false, message: 'You are not authorized to view this payment.' });
   }
 
   res.status(200).json({
@@ -114,22 +111,25 @@ export const updatePaymentStatus = asyncHandler(async (req, res) => {
     });
   }
 
-  const payment = await Payment.findByIdAndUpdate(
-    id,
-    {
-      status,
-      paymentDate: status === 'Paid' ? Date.now() : payment?.paymentDate,
-      updatedAt: Date.now(),
-    },
-    { new: true }
-  );
-
-  if (!payment) {
+  const currentPayment = await Payment.findById(id);
+  if (!currentPayment) {
     return res.status(404).json({
       success: false,
       message: 'Payment not found',
     });
   }
+  if (status === 'Paid' && currentPayment.paymentMethod !== 'Cash on Service') {
+    return res.status(409).json({ success: false, message: 'Online payments require verified provider confirmation.' });
+  }
+  const payment = await Payment.findByIdAndUpdate(
+    id,
+    {
+      status,
+      paymentDate: status === 'Paid' ? Date.now() : currentPayment.paymentDate,
+      updatedAt: Date.now(),
+    },
+    { returnDocument: 'after' }
+  );
 
   // Update booking payment status
   const booking = await Booking.findById(payment.bookingId);

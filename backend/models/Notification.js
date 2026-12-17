@@ -11,6 +11,9 @@ const notificationSchema = new mongoose.Schema(
       type: String,
       enum: [
         'Booking Created',
+        'Provider Registration',
+        'Provider Registration Paid',
+        'Provider Rejected',
         'Booking Confirmed',
         'Provider Assigned',
         'Provider On The Way',
@@ -18,6 +21,7 @@ const notificationSchema = new mongoose.Schema(
         'Service Completed',
         'Booking Cancelled',
         'Payment Successful',
+        'New Review',
       ],
       required: true,
     },

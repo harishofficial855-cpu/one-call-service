@@ -77,7 +77,9 @@ export default function AdminProviders() {
         || (verification === 'verified' && provider.isVerified === true)
         || (verification === 'pending' && provider.isVerified === false)
         || (verification === 'not-recorded' && typeof provider.isVerified !== 'boolean');
-      const matchesApproval = !approval || provider.approvalStatus === approval;
+      const matchesApproval = !approval
+        || (approval === 'not-recorded' && !provider.approvalStatus)
+        || provider.approvalStatus === approval;
       return matchesName && matchesCategory && matchesLocation && matchesVerification && matchesApproval;
     });
   }, [providers, search, category, location, verification, approval]);
@@ -125,9 +127,10 @@ export default function AdminProviders() {
         </select>
         <select aria-label="Filter by approval status" value={approval} onChange={(event) => setApproval(event.target.value)} className="input-field">
           <option value="">All approval statuses</option>
-          <option value="Approved">Approved</option>
           <option value="Pending">Pending</option>
+          <option value="Approved">Approved</option>
           <option value="Rejected">Rejected</option>
+          <option value="not-recorded">Not recorded</option>
         </select>
       </div>
 
@@ -208,9 +211,9 @@ export default function AdminProviders() {
             <Detail label="Location" value={selectedProvider.location} />
             <Detail label="Service locations" value={selectedProvider.serviceLocations} />
             <Detail label="Experience" value={selectedProvider.experience} />
+            <Detail label="Specializations" value={selectedProvider.specialization} />
             <Detail label="Approval status" value={selectedProvider.approvalStatus} />
             <Detail label="Rejection reason" value={selectedProvider.rejectionReason} />
-            <Detail label="Specializations" value={selectedProvider.specialization} />
             <Detail label="Verification" value={displayStatus(selectedProvider.isVerified, 'Verified', 'Pending')} />
             <Detail label="Account status" value={displayStatus(selectedProvider.isActive, 'Active', 'Inactive')} />
             <Detail label="Registration fee status" value={selectedProvider.registrationPaymentStatus} />

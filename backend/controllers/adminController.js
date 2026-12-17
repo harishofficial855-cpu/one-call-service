@@ -7,7 +7,12 @@ import { randomInt } from 'node:crypto';
 import AdminCredential from '../models/AdminCredential.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { signJwtToken } from '../utils/jwt.js';
-import { isEmailConfigured, sendAdminPasswordResetCode } from '../services/email.js';
+import {
+  isEmailConfigured,
+  isResendApiKeyRenameConfigured,
+  renameConfiguredResendApiKey,
+  sendAdminPasswordResetCode,
+} from '../services/email.js';
 import { hasOnlyAllowedFields } from '../utils/requestValidation.js';
 
 const PASSWORD_HASH_PATTERN = /^\$2[aby]\$(?:0[4-9]|[12]\d|3[01])\$[./A-Za-z0-9]{53}$/;
@@ -52,7 +57,7 @@ const getOrCreateAdminCredential = async (bootstrapPasswordHash) => {
   return credential;
 };
 
-const unavailableAdminCredential = (res, purpose) => {
+const respondToUnavailableAdminCredential = (res, purpose) => {
   console.error(`Admin ${purpose} is unavailable because no stored credential or valid bootstrap hash exists.`);
   return res.status(503).json({
     success: false,
@@ -79,7 +84,8 @@ export const loginAdmin = asyncHandler(async (req, res) => {
   }
 
   const credential = await getOrCreateAdminCredential(configuration.bootstrapPasswordHash);
-  if (!credential) return unavailableAdminCredential(res, 'login');
+  if (!credential) return respondToUnavailableAdminCredential(res, 'login');
+
   const emailMatches = email.trim().toLowerCase() === configuration.email;
   const passwordMatches = await bcrypt.compare(password, credential.passwordHash);
   if (!emailMatches || !passwordMatches) {
@@ -127,7 +133,7 @@ export const requestAdminPasswordReset = asyncHandler(async (req, res) => {
 
   const now = new Date();
   const adminCredential = await getOrCreateAdminCredential(configuration.bootstrapPasswordHash);
-  if (!adminCredential) return unavailableAdminCredential(res, 'password reset');
+  if (!adminCredential) return respondToUnavailableAdminCredential(res, 'password reset');
 
   const code = String(randomInt(0, 1000000)).padStart(6, '0');
   const codeHash = await bcrypt.hash(code, 10);
@@ -165,7 +171,7 @@ export const requestAdminPasswordReset = asyncHandler(async (req, res) => {
         resetRequestCount: 1,
       },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!credential) {
@@ -180,7 +186,7 @@ export const requestAdminPasswordReset = asyncHandler(async (req, res) => {
         $set: resetValues,
         $inc: { resetRequestCount: 1 },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
   }
 
@@ -279,7 +285,7 @@ export const resetAdminPassword = asyncHandler(async (req, res) => {
       $set: { passwordHash: newPasswordHash, resetCodeAttempts: 0 },
       $unset: { resetCodeHash: 1, resetCodeExpiresAt: 1 },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!updatedCredential) {
@@ -289,6 +295,30 @@ export const resetAdminPassword = asyncHandler(async (req, res) => {
   return res.status(200).json({
     success: true,
     message: 'Admin password updated. Sign in with your new password.',
+  });
+});
+
+export const renameResendApiKey = asyncHandler(async (req, res) => {
+  if (!isResendApiKeyRenameConfigured()) {
+    return res.status(503).json({
+      success: false,
+      message: 'Resend API key management is not configured',
+    });
+  }
+
+  try {
+    await renameConfiguredResendApiKey();
+  } catch (error) {
+    console.error('Resend API key rename failed.', error.code || 'RESEND_API_ERROR');
+    return res.status(502).json({
+      success: false,
+      message: 'Resend API key could not be renamed',
+    });
+  }
+
+  return res.status(200).json({
+    success: true,
+    message: 'Resend API key renamed',
   });
 });
 
@@ -369,11 +399,14 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       .sort({ createdAt: -1 })
       .lean(),
   ]);
-  const profileUserIds = new Set(
-    profiles
-      .map((profile) => profile.userId?._id?.toString())
-      .filter(Boolean)
-  );
+  const profileUserIds = new Set();
+  const uniqueProfiles = profiles.filter((profile) => {
+    const userId = profile.userId?._id?.toString() || profile.userId?.toString();
+    if (!userId) return true;
+    if (profileUserIds.has(userId)) return false;
+    profileUserIds.add(userId);
+    return true;
+  });
   const legacyProviders = providerUsers
     .filter((user) => !profileUserIds.has(user._id.toString()))
     .map((user) => ({
@@ -398,7 +431,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       registrationSource: 'Legacy user registration',
     }));
   const providers = [
-    ...profiles.map((profile) => ({
+    ...uniqueProfiles.map((profile) => ({
       _id: profile._id,
       userId: profile.userId,
       approvalStatus: profile.userId?.approvalStatus ?? null,
@@ -438,7 +471,7 @@ export const verifyProvider = asyncHandler(async (req, res) => {
   const provider = await Provider.findByIdAndUpdate(
     id,
     { isVerified },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!provider) {
@@ -462,7 +495,7 @@ export const activateUser = asyncHandler(async (req, res) => {
   const user = await User.findByIdAndUpdate(
     id,
     { isActive },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!user) {

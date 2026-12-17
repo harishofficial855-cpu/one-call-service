@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
+import { SERVICE_CATEGORIES } from './Service.js';
 
-export const PROVIDER_SERVICE_CATEGORIES = [
+export const PROVIDER_SERVICE_CATEGORIES = [...new Set([
   'Plumber',
   'House Cleaning',
   'Water Tank Cleaning',
@@ -11,7 +12,8 @@ export const PROVIDER_SERVICE_CATEGORIES = [
   'Haircut',
   'Mutton Cutter',
   "Women's Haircut",
-];
+  ...SERVICE_CATEGORIES,
+])];
 
 const providerSchema = new mongoose.Schema(
   {
@@ -26,6 +28,7 @@ const providerSchema = new mongoose.Schema(
       required: true,
     },
     experience: String,
+    description: { type: String, trim: true, maxlength: 2000, default: '' },
     specialization: [String],
     location: {
       type: String,
@@ -43,8 +46,8 @@ const providerSchema = new mongoose.Schema(
     },
     rating: {
       type: Number,
-      default: 4.5,
-      min: 1,
+      default: 0,
+      min: 0,
       max: 5,
     },
     reviewCount: {
@@ -63,6 +66,12 @@ const providerSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    registrationPaymentStatus: {
+      type: String,
+      enum: ['NotRequired', 'Pending', 'Paid', 'Failed'],
+      default: 'NotRequired',
+    },
+    registrationPaidAt: Date,
     isActive: {
       type: Boolean,
       default: true,

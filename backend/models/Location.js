@@ -7,6 +7,9 @@ const locationSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
+    area: String,
+    locality: String,
+    address: String,
     city: String,
     state: String,
     pincode: String,
@@ -16,7 +19,7 @@ const locationSchema = new mongoose.Schema(
       type: {
         type: String,
         enum: ['Point'],
-        default: 'Point',
+        default: undefined,
       },
       coordinates: {
         type: [Number],
@@ -38,7 +41,5 @@ const locationSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
-
-locationSchema.index({ coordinates: '2dsphere' });
 
 export default mongoose.model('Location', locationSchema);

@@ -114,7 +114,7 @@ export const updateOffer = asyncHandler(async (req, res) => {
       usageLimit,
       updatedAt: Date.now(),
     },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
 
   if (!offer) {

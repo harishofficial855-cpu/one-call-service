@@ -28,10 +28,10 @@ export default function About() {
         <div className="container-custom">
           <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-200">About One Call Service</p>
           <h1 className="mt-3 max-w-3xl text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl">
-            Home services, easier to find and book.
+            Your City, Your Service, One Call!
           </h1>
           <p className="mt-5 max-w-2xl text-base leading-7 text-blue-100 sm:text-lg">
-            One Call Service brings service listings, provider details, and booking tools together in one place.
+            One Call Service helps you discover local services, explore available providers, and request the help you need.
           </p>
           <Link to="/services" className="mt-7 inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 font-bold text-blue-900 transition hover:bg-blue-50">
             Explore services <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -45,19 +45,19 @@ export default function About() {
             <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-700">Our purpose</p>
             <h2 className="mt-2 text-3xl font-extrabold text-slate-900">A straightforward way to connect.</h2>
             <p className="mt-5 leading-7 text-slate-600">
-              Finding the right help for a home or personal service can take time. One Call Service gives customers a place to explore available listings, review the information provided, and start a booking.
+              One Call Service is a local service marketplace for customers looking for everyday home and personal services. Browse the available listings, compare the details providers have shared, and continue to a booking when you find the right fit.
             </p>
             <p className="mt-4 leading-7 text-slate-600">
-              Service details come from the platform’s existing listings. Information such as provider, price, availability, and images is shown when it has been provided; the site does not fill missing details with made-up information.
+              Our service catalog and service areas are supplied by the platform. Provider, price, availability, and image details appear when they are available, so customers can make decisions using the information shown for each listing.
             </p>
           </div>
           <div className="rounded-3xl border border-blue-100 bg-gradient-to-br from-blue-50 to-white p-7 sm:p-9">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-700 text-white shadow-lg shadow-blue-200">
               <Wrench className="h-7 w-7" aria-hidden="true" />
             </div>
-            <h3 className="mt-5 text-xl font-extrabold text-slate-900">From discovery to booking</h3>
+            <h3 className="mt-5 text-xl font-extrabold text-slate-900">One place to get started</h3>
             <p className="mt-2 leading-7 text-slate-600">
-              Search the current service catalog, open a listing for its details, and use the existing booking flow to submit a request.
+              Search for a service, check the listing details, and use the existing booking flow to send a request to the service provider.
             </p>
             <Link to="/services" className="mt-5 inline-flex items-center gap-2 font-bold text-blue-700 hover:text-blue-900">
               Browse available listings <ArrowRight className="h-4 w-4" aria-hidden="true" />

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCheck, Clock3 } from 'lucide-react';
 import api from '../services/api';
 import { useNotificationStore } from '../store';
+import { connectRealtime } from '../services/realtime';
 
 export default function Notifications() {
   const setUnreadCount = useNotificationStore((state) => state.setUnreadCount);
@@ -9,6 +10,9 @@ export default function Notifications() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [updating, setUpdating] = useState(false);
+  const [browserPermission, setBrowserPermission] = useState(
+    typeof window !== 'undefined' && 'Notification' in window ? window.Notification.permission : 'unsupported'
+  );
 
   const loadNotifications = useCallback(async () => {
     setLoading(true);
@@ -28,6 +32,32 @@ export default function Notifications() {
   useEffect(() => {
     loadNotifications();
   }, [loadNotifications]);
+
+  useEffect(() => {
+    const socket = connectRealtime();
+    if (!socket) return undefined;
+    socket.on('notification:new', (notification) => {
+      setNotifications((current) => {
+        if (current.some((item) => item._id === notification._id)) return current;
+        const updated = [notification, ...current];
+        setUnreadCount(updated.filter((item) => !item.isRead).length);
+        return updated;
+      });
+      if (browserPermission === 'granted') {
+        new window.Notification(notification.title || 'One Call Service', { body: notification.message || '' });
+      }
+    });
+    socket.on('connect_error', () => setError('Live notifications are unavailable. Reload this page to fetch the latest saved notifications.'));
+    return () => socket.disconnect();
+  }, [browserPermission, setUnreadCount]);
+
+  const enableBrowserNotifications = async () => {
+    if (!('Notification' in window)) {
+      setBrowserPermission('unsupported');
+      return;
+    }
+    setBrowserPermission(await window.Notification.requestPermission());
+  };
 
   const markAsRead = async (notification) => {
     if (notification.isRead) return;
@@ -76,6 +106,12 @@ export default function Notifications() {
             </button>
           )}
         </div>
+        {browserPermission === 'default' && (
+          <button type="button" onClick={enableBrowserNotifications} className="mb-5 rounded-xl border border-blue-200 px-4 py-2 text-sm font-bold text-blue-700 hover:bg-blue-50">
+            Enable browser notifications
+          </button>
+        )}
+        {browserPermission === 'denied' && <p className="mb-5 text-xs text-slate-500">Browser alerts are blocked. You can enable them in your browser settings.</p>}
 
         {error && notifications.length > 0 && <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
         {error && notifications.length === 0 && !loading ? (
