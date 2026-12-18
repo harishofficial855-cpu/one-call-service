@@ -16,47 +16,27 @@ import {
 } from '../services/email.js';
 import { hasOnlyAllowedFields } from '../utils/requestValidation.js';
 import { mapLegacyProvider } from '../services/legacyProviderMapper.js';
-
-const PASSWORD_HASH_PATTERN = /^\$2[aby]\$(?:0[4-9]|[12]\d|3[01])\$[./A-Za-z0-9]{53}$/;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
+import {
+  EMAIL_PATTERN,
+  ensureAdminCredential,
+  getAdminEmail,
+} from '../services/adminBootstrap.js';
 
 const getAdminConfiguration = () => {
-  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  const configuredPasswordHash = process.env.ADMIN_PASSWORD_HASH;
-  const bootstrapPasswordHash = PASSWORD_HASH_PATTERN.test(configuredPasswordHash || '')
-    ? configuredPasswordHash
-    : null;
-
+  const email = getAdminEmail();
   if (!email || !process.env.JWT_SECRET?.trim()) {
     return null;
   }
-
-  return { email, bootstrapPasswordHash };
+  return { email };
 };
 
-const getOrCreateAdminCredential = async (bootstrapPasswordHash) => {
-  let credential = await AdminCredential.findById('admin');
-  if (!credential && !bootstrapPasswordHash) return null;
-
-  if (!credential) {
-    try {
-      credential = await AdminCredential.findByIdAndUpdate(
-        'admin',
-        { $setOnInsert: { passwordHash: bootstrapPasswordHash } },
-        { returnDocument: 'after', upsert: true, setDefaultsOnInsert: true }
-      );
-    } catch (error) {
-      if (error.code !== 11000) throw error;
-      credential = await AdminCredential.findById('admin');
-      if (!credential) throw error;
-    }
-  }
-
-  if (!credential.passwordHash || !PASSWORD_HASH_PATTERN.test(credential.passwordHash)) {
-    throw new Error('Stored admin credential is invalid');
-  }
-
-  return credential;
+const getOrCreateAdminCredential = async () => {
+  const result = await ensureAdminCredential({
+    adminPasswordHash: process.env.ADMIN_PASSWORD_HASH,
+    adminPassword: process.env.ADMIN_PASSWORD,
+  });
+  return result.credential;
 };
 
 const respondToUnavailableAdminCredential = (res, purpose) => {
@@ -85,7 +65,7 @@ export const loginAdmin = asyncHandler(async (req, res) => {
     return res.status(400).json({ success: false, message: 'Email and password are required' });
   }
 
-  const credential = await getOrCreateAdminCredential(configuration.bootstrapPasswordHash);
+  const credential = await getOrCreateAdminCredential();
   if (!credential) return respondToUnavailableAdminCredential(res, 'login');
 
   const emailMatches = email.trim().toLowerCase() === configuration.email;
@@ -134,7 +114,7 @@ export const requestAdminPasswordReset = asyncHandler(async (req, res) => {
   }
 
   const now = new Date();
-  const adminCredential = await getOrCreateAdminCredential(configuration.bootstrapPasswordHash);
+  const adminCredential = await getOrCreateAdminCredential();
   if (!adminCredential) return respondToUnavailableAdminCredential(res, 'password reset');
 
   const code = String(randomInt(0, 1000000)).padStart(6, '0');
@@ -390,7 +370,7 @@ export const getCustomerById = asyncHandler(async (req, res) => {
 });
 
 export const getAllProviders = asyncHandler(async (req, res) => {
-  const [profiles, providerUsers, legacyServices] = await Promise.all([
+  const [profiles, providerUsers, legacyServices, verifications] = await Promise.all([
     Provider.find()
       .select('userId serviceCategory experience description specialization location serviceLocations availability rating reviewCount completedJobs isVerified registrationPaymentStatus registrationPaidAt isActive createdAt updatedAt')
       .populate('userId', 'name email phone approvalStatus rejectionReason')
@@ -403,7 +383,11 @@ export const getAllProviders = asyncHandler(async (req, res) => {
     Service.find({})
       .select('category description experience serviceLocation address availableTime providerName phone createdBy')
       .lean(),
+    ProviderServiceVerification.find().lean(),
   ]);
+  const verificationByUser = new Map(
+    verifications.map((verification) => [verification.providerUserId.toString(), verification])
+  );
   const profileUserIds = new Set();
   const uniqueProfiles = profiles.filter((profile) => {
     const userId = profile.userId?._id?.toString() || profile.userId?.toString();
@@ -414,27 +398,45 @@ export const getAllProviders = asyncHandler(async (req, res) => {
   });
   const legacyProviders = providerUsers
     .filter((user) => !profileUserIds.has(user._id.toString()))
-    .map((user) => ({
-      ...mapLegacyProvider(
+    .map((user) => {
+      const exactMatches = legacyServices.filter(
+        (service) => service.createdBy?.toString() === user._id.toString()
+      );
+      const verification = verificationByUser.get(user._id.toString()) || null;
+      const mapped = mapLegacyProvider(
         {
           ...user,
           approvalStatus: user.approvalStatus ?? null,
           isActive: user.isActive ?? null,
         },
-        legacyServices
-      ),
-      userId: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-      },
-      rejectionReason: user.rejectionReason || '',
-      approvalStatus: user.approvalStatus ?? null,
-      isVerified: null,
-      isActive: user.isActive ?? null,
-      registrationPaymentStatus: null,
-    }));
+        []
+      );
+      return {
+        ...mapped,
+        exactMatches,
+        manualCandidates: exactMatches.length === 0
+          ? legacyServices.filter((service) => service.isActive !== false)
+          : [],
+        legacyMappingStatus: exactMatches.length === 1
+          ? 'verified'
+          : exactMatches.length > 1
+            ? 'ambiguous'
+            : 'unmatched',
+        manualVerificationStatus: verification?.status || 'unverified',
+        verification,
+        userId: {
+          _id: user._id,
+          name: user.name,
+          email: user.email,
+          phone: user.phone,
+        },
+        rejectionReason: user.rejectionReason || '',
+        approvalStatus: user.approvalStatus ?? null,
+        isVerified: null,
+        isActive: user.isActive ?? null,
+        registrationPaymentStatus: null,
+      };
+    });
   const providers = [
     ...uniqueProfiles.map((profile) => ({
       _id: profile._id,

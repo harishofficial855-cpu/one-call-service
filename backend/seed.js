@@ -1,14 +1,21 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import User from './models/User.js';
 import Service from './models/Service.js';
 import Offer from './models/Offer.js';
 import { ensureConfiguredServiceLocations } from './services/locationBootstrap.js';
 
-dotenv.config();
+const backendDirectory = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.join(backendDirectory, '.env') });
 
 const seedDatabase = async () => {
   try {
+    if (process.env.NODE_ENV === 'production') {
+      console.error('Database seeding is disabled in production.');
+      process.exit(1);
+    }
     await mongoose.connect(process.env.MONGODB_URI);
     console.log('Connected to MongoDB');
 

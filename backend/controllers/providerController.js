@@ -9,6 +9,7 @@ import { CashfreeApiError, CashfreeConfigurationError, PROVIDER_REGISTRATION_FEE
 import { createProviderRegistrationPayment } from '../services/providerRegistrationPayment.js';
 import { isProviderRegistrationPaymentSatisfied } from '../services/providerPaymentEligibility.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
 import { mapLegacyProvider } from '../services/legacyProviderMapper.js';
 
 export const createProviderProfile = asyncHandler(async (req, res) => {
@@ -137,10 +138,19 @@ export const getProviderById = asyncHandler(async (req, res) => {
         message: 'Provider not found',
       });
     }
-    const legacyServices = await Service.find({
-      createdBy: legacyUser._id,
-    }).select('category description experience serviceLocation address availableTime providerName phone createdBy').lean();
-    const legacyProvider = mapLegacyProvider(legacyUser, legacyServices);
+    const verification = await ProviderServiceVerification.findOne({
+      providerUserId: legacyUser._id,
+      status: 'approved',
+      publicationStatus: 'published',
+    }).lean();
+    let publishedServices = [];
+    if (verification?.selectedServiceIds?.length) {
+      publishedServices = await Service.find({
+        _id: { $in: verification.selectedServiceIds },
+        isActive: true,
+      }).select('category description experience serviceLocation address availableTime providerName phone createdBy').lean();
+    }
+    const legacyProvider = mapLegacyProvider(legacyUser, publishedServices);
     return res.status(200).json({
       success: true,
       provider: {
@@ -446,7 +456,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
     ];
   }
 
-  const [profiles, legacyUsers] = await Promise.all([
+  const [profiles, legacyUsers, verifications] = await Promise.all([
     Provider.find(profileFilter)
       .select('userId serviceCategory experience description specialization location serviceLocations availability isActive isVerified createdAt')
       .populate('userId', 'name phone approvalStatus isActive')
@@ -460,10 +470,24 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       .select('name phone approvalStatus isActive serviceCategory serviceName experience serviceLocation serviceDescription address availableTime createdAt')
       .sort({ createdAt: -1 })
       .lean(),
+    ProviderServiceVerification.find({
+      status: 'approved',
+      publicationStatus: 'published',
+    }).lean(),
   ]);
-  const legacyServices = await Service.find({})
-    .select('category description experience serviceLocation address availableTime providerName phone createdBy')
-    .lean();
+  const verificationByUser = new Map(
+    verifications.map((verification) => [verification.providerUserId.toString(), verification])
+  );
+  const publishedServiceIds = [
+    ...new Set(verifications.flatMap((verification) => verification.selectedServiceIds.map((id) => id.toString()))),
+  ];
+  const publishedServices = publishedServiceIds.length
+    ? await Service.find({
+      _id: { $in: publishedServiceIds },
+      isActive: true,
+    }).select('category description experience serviceLocation address availableTime providerName phone createdBy').lean()
+    : [];
+  const publishedServiceById = new Map(publishedServices.map((service) => [service._id.toString(), service]));
 
   const profileUserIds = new Set();
   const reviewedProfiles = profiles
@@ -507,10 +531,24 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       !['Pending', 'Rejected'].includes(user.approvalStatus) &&
       !profileUserIds.has(user._id.toString())
     ))
-    .map((user) => ({
-      ...mapLegacyProvider(user, legacyServices),
-      isVerified: false,
-    }));
+    .map((user) => {
+      const verification = verificationByUser.get(user._id.toString());
+      const selected = verification
+        ? verification.selectedServiceIds
+          .map((id) => publishedServiceById.get(id.toString()))
+          .filter(Boolean)
+        : [];
+      const primary = selected.length === 1
+        ? selected[0]
+        : selected.find((service) => verification.primaryServiceId?.toString() === service._id.toString()) || null;
+      const mapped = mapLegacyProvider(user, primary ? [primary] : []);
+      return {
+        ...mapped,
+        isVerified: false,
+        manualVerificationStatus: verification ? 'approved' : 'unverified',
+        publishedServiceIds: selected.map((service) => service._id),
+      };
+    });
 
   const merged = [...reviewedProfiles, ...legacyProviders]
     .filter((provider) => {
