@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import Provider from '../models/Provider.js';
 import User from '../models/User.js';
+import Service from '../models/Service.js';
 import Review from '../models/Review.js';
 import providerRoutes from '../routes/providerRoutes.js';
 
@@ -25,6 +26,7 @@ const queryFor = (result, observe) => ({
 test('public provider directory includes approved legacy users and excludes pending or rejected users', async () => {
   const originalProviderFind = Provider.find;
   const originalUserFind = User.find;
+  const originalServiceFind = Service.find;
   const originalAggregate = Review.aggregate;
   const legacyApproved = {
     _id: '507f1f77bcf86cd799439021',
@@ -43,8 +45,7 @@ test('public provider directory includes approved legacy users and excludes pend
     phone: '9988776654',
     role: 'provider',
     isActive: true,
-    serviceCategory: 'House Cleaning',
-    serviceLocation: 'Hanamkonda',
+    address: { area: 'Existing Address Area', city: 'Existing City' },
     createdAt: new Date('2026-01-02'),
   };
   const pending = {
@@ -64,6 +65,9 @@ test('public provider directory includes approved legacy users and excludes pend
 
   Provider.find = () => queryFor([], {});
   User.find = (filter) => {
+    if (filter.role === 'provider' && filter.isActive === undefined) {
+      return queryFor([legacyApproved, legacyMissingApproval, pending, rejected], {});
+    }
     assert.deepEqual(filter, {
       role: 'provider',
       isActive: true,
@@ -71,6 +75,13 @@ test('public provider directory includes approved legacy users and excludes pend
     });
     return queryFor([legacyApproved, legacyMissingApproval, pending, rejected], {});
   };
+  Service.find = () => queryFor([{
+    category: 'House Cleaning',
+    description: 'Existing service description',
+    experience: '6 years',
+    serviceLocation: 'Hanamkonda',
+    providerName: 'Legacy Provider',
+  }], {});
   Review.aggregate = async () => [];
 
   const app = express();
@@ -91,10 +102,16 @@ test('public provider directory includes approved legacy users and excludes pend
     ]);
     assert.equal(body.providers.every((provider) => provider.isActive === true), true);
     assert.equal(body.providers.every((provider) => provider.isVerified === true), true);
+    const legacy = body.providers.find((provider) => provider.userId.name === 'Legacy Provider');
+    assert.equal(legacy.serviceCategory, 'House Cleaning');
+    assert.equal(legacy.experience, '6 years');
+    assert.equal(legacy.description, 'Existing service description');
+    assert.equal(legacy.location, 'Existing Address Area');
   } finally {
     await new Promise((resolve) => server.close(resolve));
     Provider.find = originalProviderFind;
     User.find = originalUserFind;
+    Service.find = originalServiceFind;
     Review.aggregate = originalAggregate;
   }
 });
@@ -103,6 +120,7 @@ test('public provider directory is verified-active only and excludes private fie
   const originalFind = Provider.find;
   const originalFindOne = Provider.findOne;
   const originalUserFind = User.find;
+  const originalServiceFind = Service.find;
   const originalAggregate = Review.aggregate;
   const id = '507f1f77bcf86cd799439011';
   const profile = {
@@ -138,6 +156,7 @@ test('public provider directory is verified-active only and excludes private fie
     return queryFor(profile, detailObservation);
   };
   User.find = () => queryFor([], {});
+  Service.find = () => queryFor([], {});
   Review.aggregate = async () => [{ _id: id, rating: 4.5, reviewCount: 2 }];
 
   const app = express();
@@ -180,6 +199,7 @@ test('public provider directory is verified-active only and excludes private fie
     Provider.find = originalFind;
     Provider.findOne = originalFindOne;
     User.find = originalUserFind;
+    Service.find = originalServiceFind;
     Review.aggregate = originalAggregate;
   }
 });

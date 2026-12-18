@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import Provider from '../models/Provider.js';
 import User from '../models/User.js';
+import Service from '../models/Service.js';
 import adminRoutes from '../routes/adminRoutes.js';
 import { signJwtToken } from '../utils/jwt.js';
 
@@ -23,6 +24,7 @@ test('admin provider listing returns profile and legacy accounts without exposin
   const previousSecret = process.env.JWT_SECRET;
   const originalProviderFind = Provider.find;
   const originalUserFind = User.find;
+  const originalServiceFind = Service.find;
   let providerProjection = '';
   let populateProjection = '';
   let userProjection = '';
@@ -84,6 +86,13 @@ test('admin provider listing returns profile and legacy accounts without exposin
     assert.deepEqual(filter, { role: 'provider' });
     return queryFor([profileUser, legacyUser], (fields) => { userProjection = fields; });
   };
+  Service.find = () => queryFor([{
+    category: 'House Cleaning',
+    description: 'Existing legacy description',
+    experience: '5 years',
+    serviceLocation: 'Hanamkonda',
+    providerName: 'Legacy Provider',
+  }], undefined);
 
   const app = express();
   app.use('/api/admin', adminRoutes);
@@ -138,6 +147,7 @@ test('admin provider listing returns profile and legacy accounts without exposin
     await new Promise((resolve) => server.close(resolve));
     Provider.find = originalProviderFind;
     User.find = originalUserFind;
+    Service.find = originalServiceFind;
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
   }

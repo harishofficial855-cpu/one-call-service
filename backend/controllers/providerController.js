@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import Provider, { PROVIDER_SERVICE_CATEGORIES } from '../models/Provider.js';
+import Service from '../models/Service.js';
 import Booking from '../models/Booking.js';
 import User from '../models/User.js';
 import { getProviderReviewStats } from '../services/reviewStats.js';
@@ -8,6 +9,7 @@ import { CashfreeApiError, CashfreeConfigurationError, PROVIDER_REGISTRATION_FEE
 import { createProviderRegistrationPayment } from '../services/providerRegistrationPayment.js';
 import { isProviderRegistrationPaymentSatisfied } from '../services/providerPaymentEligibility.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { mapLegacyProvider } from '../services/legacyProviderMapper.js';
 
 export const createProviderProfile = asyncHandler(async (req, res) => {
   const {
@@ -123,39 +125,33 @@ export const getProviderById = asyncHandler(async (req, res) => {
     .lean();
 
   if (!provider) {
-    const legacyUser = await User.findOne({
+    const [legacyUser, allProviderUsers] = await Promise.all([
+      User.findOne({
       _id: id,
       role: 'provider',
       isActive: true,
       approvalStatus: { $nin: ['Pending', 'Rejected'] },
-    }).select('name phone approvalStatus isActive serviceCategory serviceName experience serviceLocation serviceDescription createdAt').lean();
+      }).select('name phone approvalStatus isActive serviceCategory serviceName experience serviceLocation serviceDescription address availableTime createdAt').lean(),
+      User.find({ role: 'provider' }).select('_id name phone role').lean(),
+    ]);
     if (!legacyUser) {
       return res.status(404).json({
         success: false,
         message: 'Provider not found',
       });
     }
+    const legacyServices = await Service.find({
+      $or: [
+        { createdBy: legacyUser._id },
+        { phone: legacyUser.phone },
+        { providerName: legacyUser.name },
+      ],
+    }).select('category description experience serviceLocation address availableTime providerName phone createdBy').lean();
+    const legacyProvider = mapLegacyProvider(legacyUser, legacyServices, allProviderUsers);
     return res.status(200).json({
       success: true,
       provider: {
-        _id: legacyUser._id,
-        userId: {
-          _id: legacyUser._id,
-          name: legacyUser.name,
-          phone: legacyUser.phone,
-        },
-        approvalStatus: legacyUser.approvalStatus || 'Approved',
-        serviceCategory: legacyUser.serviceCategory || legacyUser.serviceName || '',
-        experience: legacyUser.experience || '',
-        description: legacyUser.serviceDescription || '',
-        specialization: [],
-        location: legacyUser.serviceLocation || '',
-        serviceLocations: legacyUser.serviceLocation ? [legacyUser.serviceLocation] : [],
-        availability: null,
-        isActive: legacyUser.isActive,
-        isVerified: true,
-        registrationSource: 'Legacy user registration',
-        createdAt: legacyUser.createdAt,
+        ...legacyProvider,
         rating: 0,
         reviewCount: 0,
       },
@@ -457,7 +453,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
     ];
   }
 
-  const [profiles, legacyUsers] = await Promise.all([
+  const [profiles, legacyUsers, allProviderUsers] = await Promise.all([
     Provider.find(profileFilter)
       .select('userId serviceCategory experience description specialization location serviceLocations availability isActive isVerified createdAt')
       .populate('userId', 'name phone approvalStatus isActive')
@@ -468,10 +464,16 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       isActive: true,
       approvalStatus: { $nin: ['Pending', 'Rejected'] },
     })
-      .select('name phone approvalStatus isActive serviceCategory serviceName experience serviceLocation serviceDescription availableTime createdAt')
+      .select('name phone approvalStatus isActive serviceCategory serviceName experience serviceLocation serviceDescription address availableTime createdAt')
       .sort({ createdAt: -1 })
       .lean(),
+    User.find({ role: 'provider' })
+      .select('_id name phone role')
+      .lean(),
   ]);
+  const legacyServices = await Service.find({})
+    .select('category description experience serviceLocation address availableTime providerName phone createdBy')
+    .lean();
 
   const profileUserIds = new Set();
   const reviewedProfiles = profiles
@@ -515,26 +517,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       !['Pending', 'Rejected'].includes(user.approvalStatus) &&
       !profileUserIds.has(user._id.toString())
     ))
-    .map((user) => ({
-      _id: user._id,
-      userId: {
-        _id: user._id,
-        name: user.name,
-        phone: user.phone,
-      },
-      approvalStatus: user.approvalStatus || 'Approved',
-      serviceCategory: user.serviceCategory || user.serviceName || '',
-      experience: user.experience || '',
-      description: user.serviceDescription || '',
-      specialization: [],
-      location: user.serviceLocation || '',
-      serviceLocations: user.serviceLocation ? [user.serviceLocation] : [],
-      availability: null,
-      isActive: user.isActive,
-      isVerified: true,
-      registrationSource: 'Legacy user registration',
-      createdAt: user.createdAt,
-    }));
+    .map((user) => mapLegacyProvider(user, legacyServices, allProviderUsers));
 
   const merged = [...reviewedProfiles, ...legacyProviders]
     .filter((provider) => {
