@@ -1,6 +1,4 @@
 import Review from '../models/Review.js';
-import Service from '../models/Service.js';
-import Provider from '../models/Provider.js';
 import Booking from '../models/Booking.js';
 
 const getStats = async (field, ids) => {
@@ -40,14 +38,10 @@ export const getServiceReviewStats = (ids) => getStats('serviceId', ids);
 export const getProviderReviewStats = (ids) => getStats('providerId', ids);
 
 export const refreshReviewStats = async (serviceId, providerId) => {
-  const [serviceStats, providerStats] = await Promise.all([
+  // Ratings are calculated dynamically and never written into provider or service
+  // records, preserving all original provider-owned data.
+  await Promise.all([
     getServiceReviewStats([serviceId]),
     getProviderReviewStats([providerId]),
-  ]);
-  const service = serviceStats.get(String(serviceId)) || { rating: 0, reviewCount: 0 };
-  const provider = providerStats.get(String(providerId)) || { rating: 0, reviewCount: 0 };
-  await Promise.all([
-    Service.findByIdAndUpdate(serviceId, service),
-    Provider.findByIdAndUpdate(providerId, provider),
   ]);
 };

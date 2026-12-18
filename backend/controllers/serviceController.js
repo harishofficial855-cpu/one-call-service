@@ -49,7 +49,7 @@ export const getServiceById = asyncHandler(async (req, res) => {
 // Public registration — any authenticated user (provider) or admin can create
 export const createService = asyncHandler(async (req, res) => {
   const {
-    name, category, description, basePrice, image, estimatedTime,
+    name, category, description, basePrice, image, estimatedTime, isActive,
     providerName, phone, experience, serviceLocation, address,
     availableTime, profilePhoto,
     // legacy admin fields
@@ -88,6 +88,7 @@ export const createService = asyncHandler(async (req, res) => {
     address: address || '',
     availableTime: availableTime || '',
     profilePhoto: profilePhoto || '',
+    isActive: isActive !== false,
     createdBy: req.user?.role === 'admin' ? null : req.user?.id || null,
   });
 
@@ -95,6 +96,14 @@ export const createService = asyncHandler(async (req, res) => {
 });
 
 export const updateService = asyncHandler(async (req, res) => {
+  const existing = await Service.findById(req.params.id).select('providerName createdBy');
+  if (!existing) return res.status(404).json({ success: false, message: 'Service not found' });
+  if (existing.providerName || existing.createdBy) {
+    return res.status(403).json({
+      success: false,
+      message: 'Provider-owned services are protected and cannot be modified through this API.',
+    });
+  }
   const service = await Service.findByIdAndUpdate(
     req.params.id,
     { ...req.body, updatedAt: Date.now() },
@@ -105,8 +114,15 @@ export const updateService = asyncHandler(async (req, res) => {
 });
 
 export const deleteService = asyncHandler(async (req, res) => {
+  const existing = await Service.findById(req.params.id).select('providerName createdBy');
+  if (!existing) return res.status(404).json({ success: false, message: 'Service not found' });
+  if (existing.providerName || existing.createdBy) {
+    return res.status(403).json({
+      success: false,
+      message: 'Provider-owned services are protected and cannot be deleted.',
+    });
+  }
   const service = await Service.findByIdAndDelete(req.params.id);
-  if (!service) return res.status(404).json({ success: false, message: 'Service not found' });
   res.status(200).json({ success: true, message: 'Service deleted successfully' });
 });
 

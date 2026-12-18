@@ -7,7 +7,7 @@ import Service from '../models/Service.js';
 import reviewRoutes from '../routes/reviewRoutes.js';
 import { signJwtToken } from '../utils/jwt.js';
 
-test('review moderation refreshes ratings and excludes hidden reviews from aggregates', async () => {
+test('review moderation recalculates aggregates without modifying provider or service records', async () => {
   const previousSecret = process.env.JWT_SECRET;
   const originals = {
     findByIdAndUpdate: Review.findByIdAndUpdate,
@@ -58,15 +58,13 @@ test('review moderation refreshes ratings and excludes hidden reviews from aggre
     assert.equal(aggregatePipelines.length, 2);
     assert.deepEqual(aggregatePipelines[0][0].$match.isApproved, { $ne: false });
     assert.deepEqual(aggregatePipelines[1][0].$match.isApproved, { $ne: false });
-    assert.equal(serviceUpdates.length, 1);
-    assert.equal(providerUpdates.length, 1);
+    assert.equal(serviceUpdates.length, 0);
+    assert.equal(providerUpdates.length, 0);
 
     const approvedResponse = await fetch(`${baseUrl}/approve`, { method: 'PUT', headers });
     assert.equal(approvedResponse.status, 200);
     assert.equal(approved, true);
     assert.equal(aggregatePipelines.length, 4);
-    assert.equal(serviceUpdates.length, 2);
-    assert.equal(providerUpdates.length, 2);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     Review.findByIdAndUpdate = originals.findByIdAndUpdate;
