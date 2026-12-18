@@ -7,7 +7,11 @@ export const filterPublicProviders = (providers, { search = '', category = '', l
 
   return providers.filter((provider) => {
     if (provider.isActive !== true) return false;
-    if (provider.isVerified !== true) return false;
+    if (provider.registrationSource === 'Legacy user registration') {
+      if (['Pending', 'Rejected'].includes(provider.approvalStatus)) return false;
+    } else if (provider.isVerified !== true) {
+      return false;
+    }
     if (['Pending', 'Rejected'].includes(provider.approvalStatus)) return false;
 
     const name = normalize(provider.userId?.name);

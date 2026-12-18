@@ -14,6 +14,7 @@ import { SERVICE_AREAS } from '../seo/servicePages';
 import PromoVideoBanner from '../components/PromoVideoBanner';
 import CustomerVideoReviews from '../components/CustomerVideoReviews';
 import { API_URL } from '../services/apiConfig';
+import { fetchServices } from '../services/serviceApi';
 
 const CATEGORY_ICONS = [
   [/haircut/i, Scissors],
@@ -179,9 +180,9 @@ export default function Home() {
 
   useEffect(() => {
     let active = true;
-    api.get('/services')
-      .then(({ data }) => {
-        if (active) setServices(data.services || []);
+    fetchServices()
+      .then((services) => {
+        if (active) setServices(services);
       })
       .catch(() => {
         if (active) setLoadError('We could not load services right now. Please try again shortly.');

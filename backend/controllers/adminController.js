@@ -1,5 +1,6 @@
 import User from '../models/User.js';
 import Provider from '../models/Provider.js';
+import Service from '../models/Service.js';
 import Booking from '../models/Booking.js';
 import Payment from '../models/Payment.js';
 import bcrypt from 'bcryptjs';
@@ -14,6 +15,7 @@ import {
   sendAdminPasswordResetCode,
 } from '../services/email.js';
 import { hasOnlyAllowedFields } from '../utils/requestValidation.js';
+import { mapLegacyProvider } from '../services/legacyProviderMapper.js';
 
 const PASSWORD_HASH_PATTERN = /^\$2[aby]\$(?:0[4-9]|[12]\d|3[01])\$[./A-Za-z0-9]{53}$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -388,15 +390,18 @@ export const getCustomerById = asyncHandler(async (req, res) => {
 });
 
 export const getAllProviders = asyncHandler(async (req, res) => {
-  const [profiles, providerUsers] = await Promise.all([
+  const [profiles, providerUsers, legacyServices] = await Promise.all([
     Provider.find()
       .select('userId serviceCategory experience description specialization location serviceLocations availability rating reviewCount completedJobs isVerified registrationPaymentStatus registrationPaidAt isActive createdAt updatedAt')
       .populate('userId', 'name email phone approvalStatus rejectionReason')
       .sort({ createdAt: -1 })
       .lean(),
     User.find({ role: 'provider' })
-      .select('name email phone approvalStatus rejectionReason serviceCategory serviceName experience serviceLocation serviceDescription availableTime isActive createdAt')
+      .select('name email phone approvalStatus rejectionReason serviceCategory serviceName experience serviceLocation serviceDescription address availableTime isActive createdAt')
       .sort({ createdAt: -1 })
+      .lean(),
+    Service.find({})
+      .select('category description experience serviceLocation address availableTime providerName phone createdBy')
       .lean(),
   ]);
   const profileUserIds = new Set();
@@ -410,25 +415,25 @@ export const getAllProviders = asyncHandler(async (req, res) => {
   const legacyProviders = providerUsers
     .filter((user) => !profileUserIds.has(user._id.toString()))
     .map((user) => ({
-      _id: user._id,
+      ...mapLegacyProvider(
+        {
+          ...user,
+          approvalStatus: user.approvalStatus ?? null,
+          isActive: user.isActive ?? null,
+        },
+        legacyServices
+      ),
       userId: {
         _id: user._id,
         name: user.name,
         email: user.email,
         phone: user.phone,
       },
-      approvalStatus: user.approvalStatus ?? null,
       rejectionReason: user.rejectionReason || '',
-      serviceCategory: user.serviceCategory || user.serviceName || '',
-      experience: user.experience || '',
-      description: user.serviceDescription || '',
-      location: user.serviceLocation || '',
-      serviceLocations: user.serviceLocation ? [user.serviceLocation] : [],
+      approvalStatus: user.approvalStatus ?? null,
       isVerified: null,
       isActive: user.isActive ?? null,
       registrationPaymentStatus: null,
-      createdAt: user.createdAt,
-      registrationSource: 'Legacy user registration',
     }));
   const providers = [
     ...uniqueProfiles.map((profile) => ({
