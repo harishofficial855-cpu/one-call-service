@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import AdminCredential from '../models/AdminCredential.js';
 import adminRoutes from '../routes/adminRoutes.js';
 
-const ENVIRONMENT_KEYS = ['ADMIN_EMAIL', 'ADMIN_PASSWORD_HASH', 'JWT_SECRET'];
+const ENVIRONMENT_KEYS = ['ADMIN_EMAIL', 'ADMIN_PASSWORD_HASH', 'ADMIN_PASSWORD', 'JWT_SECRET'];
 
 const setEnvironment = (values) => {
   for (const key of ENVIRONMENT_KEYS) {
@@ -45,9 +45,9 @@ test('admin login uses a stored credential and only needs a valid hash to bootst
   AdminCredential.findByIdAndUpdate = async (id, update, options) => {
     assert.equal(id, 'admin');
     assert.equal(options.upsert, true);
-    assert.equal(update.$setOnInsert.passwordHash, bootstrapPasswordHash);
+    assert.match(update.$setOnInsert.passwordHash, /^\$2[aby]\$/);
     upsertCalls += 1;
-    credential = { passwordHash: bootstrapPasswordHash };
+    credential = { passwordHash: update.$setOnInsert.passwordHash };
     return credential;
   };
 
@@ -72,6 +72,8 @@ test('admin login uses a stored credential and only needs a valid hash to bootst
     assert.equal(result.response.status, 200);
     assert.equal(result.body.user.role, 'admin');
     assert.equal(upsertCalls, 0);
+    result = await login(url, 'admin@example.test', 'incorrect-password');
+    assert.equal(result.response.status, 401);
 
     setEnvironment({
       ADMIN_EMAIL: 'admin@example.test',
@@ -86,6 +88,7 @@ test('admin login uses a stored credential and only needs a valid hash to bootst
     setEnvironment({
       ADMIN_EMAIL: 'admin@example.test',
       ADMIN_PASSWORD_HASH: '',
+      ADMIN_PASSWORD: '',
       JWT_SECRET: 'admin-auth-test-secret',
     });
     result = await login(url);
@@ -96,11 +99,45 @@ test('admin login uses a stored credential and only needs a valid hash to bootst
     setEnvironment({
       ADMIN_EMAIL: 'admin@example.test',
       ADMIN_PASSWORD_HASH: '$2b$12$',
+      ADMIN_PASSWORD: '',
       JWT_SECRET: 'admin-auth-test-secret',
     });
     result = await login(url);
     assert.equal(result.response.status, 503);
     assert.equal(upsertCalls, 0);
+
+    credential = null;
+    setEnvironment({
+      ADMIN_EMAIL: 'admin@example.test',
+      ADMIN_PASSWORD_HASH: '',
+      ADMIN_PASSWORD: 'bootstrap-admin-password-plain',
+      JWT_SECRET: 'admin-auth-test-secret',
+    });
+    result = await login(url, 'admin@example.test', 'bootstrap-admin-password-plain');
+    assert.equal(result.response.status, 200);
+    assert.equal(upsertCalls, 1);
+
+    credential = null;
+    setEnvironment({
+      ADMIN_EMAIL: 'admin@example.test',
+      ADMIN_PASSWORD_HASH: bootstrapPasswordHash,
+      ADMIN_PASSWORD: '',
+      JWT_SECRET: 'admin-auth-test-secret',
+    });
+    result = await login(url, 'admin@example.test', 'bootstrap-admin-password');
+    assert.equal(result.response.status, 200);
+    assert.equal(upsertCalls, 2);
+
+    credential = { passwordHash: storedPasswordHash };
+    setEnvironment({
+      ADMIN_EMAIL: 'admin@example.test',
+      ADMIN_PASSWORD_HASH: bootstrapPasswordHash,
+      ADMIN_PASSWORD: '',
+      JWT_SECRET: 'admin-auth-test-secret',
+    });
+    result = await login(url);
+    assert.equal(result.response.status, 200);
+    assert.equal(upsertCalls, 2);
 
     const readsBeforeInvalidConfiguration = findByIdCalls;
     setEnvironment({
@@ -120,14 +157,6 @@ test('admin login uses a stored credential and only needs a valid hash to bootst
     assert.equal(result.response.status, 503);
     assert.equal(findByIdCalls, readsBeforeInvalidConfiguration);
 
-    setEnvironment({
-      ADMIN_EMAIL: 'admin@example.test',
-      ADMIN_PASSWORD_HASH: bootstrapPasswordHash,
-      JWT_SECRET: 'admin-auth-test-secret',
-    });
-    result = await login(url, 'admin@example.test', 'bootstrap-admin-password');
-    assert.equal(result.response.status, 200);
-    assert.equal(upsertCalls, 1);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     AdminCredential.findById = originalFindById;

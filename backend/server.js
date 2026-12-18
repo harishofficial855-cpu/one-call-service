@@ -1,6 +1,8 @@
 import express from 'express';
 import { createServer } from 'node:http';
 import dotenv from 'dotenv';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import connectDB from './config/database.js';
 import { errorMiddleware } from './middleware/errorHandler.js';
 import { createCorsMiddleware } from './middleware/cors.js';
@@ -26,8 +28,10 @@ import hospitalServiceProviderRoutes from './routes/hospitalServiceProviderRoute
 import doctorRoutes from './routes/doctorRoutes.js';
 import { validateJwtConfiguration } from './utils/jwt.js';
 import { initializeRealtime } from './services/realtime.js';
+import { ensureAdminCredential, getAdminEmail } from './services/adminBootstrap.js';
 
-dotenv.config();
+const backendDirectory = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.join(backendDirectory, '.env') });
 
 try {
   validateJwtConfiguration();
@@ -92,6 +96,25 @@ const safeLogIdentifier = (value) => (
 connectDB()
   .then(async () => {
     await ensureConfiguredServiceLocations();
+    if (!getAdminEmail()) {
+      console.error('✗ Admin bootstrap: ADMIN_EMAIL is missing or invalid.');
+    } else if (!process.env.JWT_SECRET?.trim()) {
+      console.error('✗ Admin bootstrap: JWT_SECRET is missing.');
+    } else {
+      const adminCredential = await ensureAdminCredential({
+        adminPasswordHash: process.env.ADMIN_PASSWORD_HASH,
+        adminPassword: process.env.ADMIN_PASSWORD,
+      });
+      if (adminCredential.status === 'created') {
+        console.log('✓ Admin bootstrap credential created.');
+      } else if (adminCredential.status === 'existing') {
+        console.log('✓ Existing admin credential preserved.');
+      } else if (adminCredential.status !== 'missing-bootstrap-password') {
+        console.error(`✗ Admin bootstrap: ${adminCredential.status}.`);
+      } else {
+        console.error('✗ Admin bootstrap: no ADMIN_PASSWORD or valid ADMIN_PASSWORD_HASH is configured.');
+      }
+    }
     httpServer.listen(PORT, () => console.log(`✓ Server running on port ${PORT}`));
   })
   .catch((err) => {
