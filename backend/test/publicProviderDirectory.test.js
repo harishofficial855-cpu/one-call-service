@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import Provider from '../models/Provider.js';
+import User from '../models/User.js';
 import Review from '../models/Review.js';
 import providerRoutes from '../routes/providerRoutes.js';
 
@@ -21,9 +22,87 @@ const queryFor = (result, observe) => ({
   lean: async () => result,
 });
 
+test('public provider directory includes approved legacy users and excludes pending or rejected users', async () => {
+  const originalProviderFind = Provider.find;
+  const originalUserFind = User.find;
+  const originalAggregate = Review.aggregate;
+  const legacyApproved = {
+    _id: '507f1f77bcf86cd799439021',
+    name: 'Original Provider',
+    phone: '9988776655',
+    role: 'provider',
+    isActive: true,
+    approvalStatus: 'Approved',
+    serviceCategory: 'Plumber',
+    serviceLocation: 'Warangal',
+    createdAt: new Date('2026-01-01'),
+  };
+  const legacyMissingApproval = {
+    _id: '507f1f77bcf86cd799439022',
+    name: 'Legacy Provider',
+    phone: '9988776654',
+    role: 'provider',
+    isActive: true,
+    serviceCategory: 'House Cleaning',
+    serviceLocation: 'Hanamkonda',
+    createdAt: new Date('2026-01-02'),
+  };
+  const pending = {
+    _id: '507f1f77bcf86cd799439023',
+    name: 'Pending Provider',
+    role: 'provider',
+    isActive: true,
+    approvalStatus: 'Pending',
+  };
+  const rejected = {
+    _id: '507f1f77bcf86cd799439024',
+    name: 'Rejected Provider',
+    role: 'provider',
+    isActive: true,
+    approvalStatus: 'Rejected',
+  };
+
+  Provider.find = () => queryFor([], {});
+  User.find = (filter) => {
+    assert.deepEqual(filter, {
+      role: 'provider',
+      isActive: true,
+      approvalStatus: { $nin: ['Pending', 'Rejected'] },
+    });
+    return queryFor([legacyApproved, legacyMissingApproval, pending, rejected], {});
+  };
+  Review.aggregate = async () => [];
+
+  const app = express();
+  app.use('/api/providers', providerRoutes);
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('listening', resolve);
+      server.once('error', reject);
+    });
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/providers`);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.count, 2);
+    assert.deepEqual(body.providers.map((provider) => provider.userId.name), [
+      'Legacy Provider',
+      'Original Provider',
+    ]);
+    assert.equal(body.providers.every((provider) => provider.isActive === true), true);
+    assert.equal(body.providers.every((provider) => provider.isVerified === true), true);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    Provider.find = originalProviderFind;
+    User.find = originalUserFind;
+    Review.aggregate = originalAggregate;
+  }
+});
+
 test('public provider directory is verified-active only and excludes private fields', async () => {
   const originalFind = Provider.find;
   const originalFindOne = Provider.findOne;
+  const originalUserFind = User.find;
   const originalAggregate = Review.aggregate;
   const id = '507f1f77bcf86cd799439011';
   const profile = {
@@ -58,6 +137,7 @@ test('public provider directory is verified-active only and excludes private fie
     detailFilter = filter;
     return queryFor(profile, detailObservation);
   };
+  User.find = () => queryFor([], {});
   Review.aggregate = async () => [{ _id: id, rating: 4.5, reviewCount: 2 }];
 
   const app = express();
@@ -85,7 +165,7 @@ test('public provider directory is verified-active only and excludes private fie
     assert.deepEqual(listFilter, { isActive: true, isVerified: true });
     assert.doesNotMatch(listObservation.select, /bankDetails|documents|registrationPaymentStatus/);
     assert.equal(listObservation.populate, 'userId');
-    assert.equal(listObservation.populateFields, 'name phone');
+    assert.equal(listObservation.populateFields, 'name phone approvalStatus isActive');
 
     const detailResponse = await fetch(`${baseUrl}/${id}`);
     assert.equal(detailResponse.status, 200);
@@ -99,6 +179,7 @@ test('public provider directory is verified-active only and excludes private fie
     await new Promise((resolve) => server.close(resolve));
     Provider.find = originalFind;
     Provider.findOne = originalFindOne;
+    User.find = originalUserFind;
     Review.aggregate = originalAggregate;
   }
 });

@@ -123,9 +123,42 @@ export const getProviderById = asyncHandler(async (req, res) => {
     .lean();
 
   if (!provider) {
-    return res.status(404).json({
-      success: false,
-      message: 'Provider not found',
+    const legacyUser = await User.findOne({
+      _id: id,
+      role: 'provider',
+      isActive: true,
+      approvalStatus: { $nin: ['Pending', 'Rejected'] },
+    }).select('name phone approvalStatus isActive serviceCategory serviceName experience serviceLocation serviceDescription createdAt').lean();
+    if (!legacyUser) {
+      return res.status(404).json({
+        success: false,
+        message: 'Provider not found',
+      });
+    }
+    return res.status(200).json({
+      success: true,
+      provider: {
+        _id: legacyUser._id,
+        userId: {
+          _id: legacyUser._id,
+          name: legacyUser.name,
+          phone: legacyUser.phone,
+        },
+        approvalStatus: legacyUser.approvalStatus || 'Approved',
+        serviceCategory: legacyUser.serviceCategory || legacyUser.serviceName || '',
+        experience: legacyUser.experience || '',
+        description: legacyUser.serviceDescription || '',
+        specialization: [],
+        location: legacyUser.serviceLocation || '',
+        serviceLocations: legacyUser.serviceLocation ? [legacyUser.serviceLocation] : [],
+        availability: null,
+        isActive: legacyUser.isActive,
+        isVerified: true,
+        registrationSource: 'Legacy user registration',
+        createdAt: legacyUser.createdAt,
+        rating: 0,
+        reviewCount: 0,
+      },
     });
   }
 
@@ -414,43 +447,109 @@ export const updateProviderBookingStatus = asyncHandler(async (req, res) => {
 
 export const getAllProviders = asyncHandler(async (req, res) => {
   const { serviceCategory, location } = req.query;
+  const profileFilter = { isActive: true, isVerified: true };
 
-  let filter = { isActive: true, isVerified: true };
-
-  if (serviceCategory) {
-    filter.serviceCategory = serviceCategory;
-  }
-
+  if (serviceCategory) profileFilter.serviceCategory = serviceCategory;
   if (location) {
-    filter.$or = [
+    profileFilter.$or = [
       { location },
       { serviceLocations: location },
     ];
   }
 
-  const providers = await Provider.find(filter)
-    .select('userId serviceCategory experience description specialization location serviceLocations availability isActive isVerified createdAt')
-    .populate('userId', 'name phone')
-    .sort({ createdAt: -1 })
-    .lean();
-  const stats = await getProviderReviewStats(providers.map((provider) => provider._id));
-  const reviewedProviders = providers.map((provider) => ({
-    _id: provider._id,
-    userId: provider.userId ? {
-      _id: provider.userId._id,
-      name: provider.userId.name,
-      phone: provider.userId.phone,
-    } : null,
-    serviceCategory: provider.serviceCategory,
-    experience: provider.experience,
-    description: provider.description,
-    specialization: provider.specialization,
-    location: provider.location,
-    serviceLocations: provider.serviceLocations,
-    availability: provider.availability,
-    isActive: provider.isActive,
-    isVerified: provider.isVerified,
-    createdAt: provider.createdAt,
+  const [profiles, legacyUsers] = await Promise.all([
+    Provider.find(profileFilter)
+      .select('userId serviceCategory experience description specialization location serviceLocations availability isActive isVerified createdAt')
+      .populate('userId', 'name phone approvalStatus isActive')
+      .sort({ createdAt: -1 })
+      .lean(),
+    User.find({
+      role: 'provider',
+      isActive: true,
+      approvalStatus: { $nin: ['Pending', 'Rejected'] },
+    })
+      .select('name phone approvalStatus isActive serviceCategory serviceName experience serviceLocation serviceDescription availableTime createdAt')
+      .sort({ createdAt: -1 })
+      .lean(),
+  ]);
+
+  const profileUserIds = new Set();
+  const reviewedProfiles = profiles
+    .filter((provider) => {
+      const linkedUser = provider.userId;
+      if (linkedUser && (
+        linkedUser.isActive === false ||
+        ['Pending', 'Rejected'].includes(linkedUser.approvalStatus)
+      )) return false;
+      const userId = linkedUser?._id?.toString();
+      if (userId) {
+        if (profileUserIds.has(userId)) return false;
+        profileUserIds.add(userId);
+      }
+      return true;
+    })
+    .map((provider) => ({
+      _id: provider._id,
+      userId: provider.userId ? {
+        _id: provider.userId._id,
+        name: provider.userId.name,
+        phone: provider.userId.phone,
+      } : null,
+      approvalStatus: provider.userId?.approvalStatus ?? 'Approved',
+      serviceCategory: provider.serviceCategory,
+      experience: provider.experience,
+      description: provider.description,
+      specialization: provider.specialization,
+      location: provider.location,
+      serviceLocations: provider.serviceLocations,
+      availability: provider.availability,
+      isActive: provider.isActive,
+      isVerified: provider.isVerified,
+      registrationSource: 'Provider profile',
+      createdAt: provider.createdAt,
+    }));
+
+  const legacyProviders = legacyUsers
+    .filter((user) => (
+      user.isActive === true &&
+      !['Pending', 'Rejected'].includes(user.approvalStatus) &&
+      !profileUserIds.has(user._id.toString())
+    ))
+    .map((user) => ({
+      _id: user._id,
+      userId: {
+        _id: user._id,
+        name: user.name,
+        phone: user.phone,
+      },
+      approvalStatus: user.approvalStatus || 'Approved',
+      serviceCategory: user.serviceCategory || user.serviceName || '',
+      experience: user.experience || '',
+      description: user.serviceDescription || '',
+      specialization: [],
+      location: user.serviceLocation || '',
+      serviceLocations: user.serviceLocation ? [user.serviceLocation] : [],
+      availability: null,
+      isActive: user.isActive,
+      isVerified: true,
+      registrationSource: 'Legacy user registration',
+      createdAt: user.createdAt,
+    }));
+
+  const merged = [...reviewedProfiles, ...legacyProviders]
+    .filter((provider) => {
+      if (serviceCategory && provider.serviceCategory !== serviceCategory) return false;
+      if (location) {
+        const locations = [provider.location, ...(provider.serviceLocations || [])];
+        if (!locations.includes(location)) return false;
+      }
+      return true;
+    })
+    .sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
+
+  const stats = await getProviderReviewStats(merged.map((provider) => provider._id));
+  const reviewedProviders = merged.map((provider) => ({
+    ...provider,
     ...(stats.get(String(provider._id)) || { rating: 0, reviewCount: 0 }),
   }));
 
