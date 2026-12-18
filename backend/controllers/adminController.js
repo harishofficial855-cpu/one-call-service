@@ -421,8 +421,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
           approvalStatus: user.approvalStatus ?? null,
           isActive: user.isActive ?? null,
         },
-        legacyServices,
-        providerUsers
+        legacyServices
       ),
       userId: {
         _id: user._id,

@@ -6,6 +6,7 @@ import { ServiceCard } from './Home';
 import EditServiceModal from '../components/EditServiceModal';
 import Toast from '../components/Toast';
 import PublicProviderDirectory from '../components/PublicProviderDirectory';
+import { fetchServices } from '../services/serviceApi';
 
 export default function Services() {
   const [searchParams] = useSearchParams();
@@ -43,9 +44,9 @@ export default function Services() {
     if (location.trim()) params.set('location', location.trim());
     const queryString = params.toString();
 
-    api.get(`/services${queryString ? `?${queryString}` : ''}`)
-      .then(({ data }) => {
-        if (active) setServices(data.services || []);
+    fetchServices(queryString ? `?${queryString}` : '')
+      .then((services) => {
+        if (active) setServices(services);
       })
       .catch(() => {
         if (active) setError('We could not load services right now. Please try again shortly.');
