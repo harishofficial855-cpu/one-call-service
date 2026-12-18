@@ -11,6 +11,9 @@ import ServiceCardMenu from '../components/ServiceCardMenu';
 import EditServiceModal from '../components/EditServiceModal';
 import Toast from '../components/Toast';
 import { SERVICE_AREAS } from '../seo/servicePages';
+import PromoVideoBanner from '../components/PromoVideoBanner';
+import CustomerVideoReviews from '../components/CustomerVideoReviews';
+import { API_URL } from '../services/apiConfig';
 
 const CATEGORY_ICONS = [
   [/haircut/i, Scissors],
@@ -164,6 +167,7 @@ export function ServiceCard({ service, onDeleted, onEdit }) {
 
 export default function Home() {
   const [services, setServices] = useState([]);
+  const [serviceImages, setServiceImages] = useState([]);
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -203,6 +207,14 @@ export default function Home() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    api.get('/media/public/service-image')
+      .then(({ data }) => { if (active) setServiceImages(data.media || []); })
+      .catch(() => { if (active) setServiceImages([]); });
+    return () => { active = false; };
+  }, []);
+
   const categories = useMemo(
     () => [...new Set(services.map((service) => service.category).filter(Boolean))],
     [services]
@@ -220,10 +232,26 @@ export default function Home() {
   }, [showToast]);
 
   const goToSearch = (search) => navigate(search ? `/services?${search}` : '/services');
+  const absoluteMediaUrl = (url) => !url?.startsWith('/')
+    ? url
+    : `${API_URL.replace(/\/api\/?$/, '')}${url}`;
+  const mensSalonServices = services.filter((service) => {
+    const text = `${service.name || ''} ${service.category || ''}`.toLowerCase();
+    if (text.includes('shoulder')) return false;
+    return /^(haircut|facial|neck massage)/i.test(service.name || '') ||
+      /(?:haircut|facial|neck massage)/i.test(`${service.name || ''} ${service.category || ''}`);
+  }).filter((service, index, all) => (
+    all.findIndex((item) => `${item.name || ''}`.toLowerCase() === `${service.name || ''}`.toLowerCase()) === index
+  ));
+  const trendingServices = [...services]
+    .filter((service) => service.reviewCount > 0)
+    .sort((a, b) => (b.reviewCount - a.reviewCount) || (b.rating - a.rating))
+    .slice(0, 6);
 
   return (
     <div className="w-full bg-slate-50">
       <Hero onSearch={goToSearch} />
+      <PromoVideoBanner />
 
       <section className="container-custom py-14 sm:py-20">
         <div className="mb-8 flex items-end justify-between gap-4">
@@ -265,11 +293,53 @@ export default function Home() {
         )}
       </section>
 
+      {mensSalonServices.length > 0 && (
+        <section className="bg-[#F7F9FC] py-14 sm:py-20">
+          <div className="container-custom">
+            <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-700">Men&apos;s salon</p>
+            <h2 className="mt-2 text-3xl font-extrabold text-slate-900 sm:text-4xl">Original salon services</h2>
+            <p className="mt-2 text-slate-600">Men&apos;s salon listings currently available on One Call Service.</p>
+            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {mensSalonServices
+                .filter((service) => !/shoulder/i.test(service.name || ''))
+                .map((service) => {
+                  const image = serviceImages.find((item) => String(item.serviceId) === String(service._id));
+                  return (
+                    <Link key={service._id} to={`/services/${service._id}`} className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-xl">
+                      {image?.url ? (
+                        <img src={absoluteMediaUrl(image.url)} alt={service.name} loading="lazy" className="h-52 w-full object-cover transition duration-500 group-hover:scale-[1.03]" />
+                      ) : (
+                        <div className="flex h-52 items-center justify-center bg-gradient-to-br from-slate-100 to-blue-50">
+                          <Scissors className="h-12 w-12 text-blue-700" />
+                        </div>
+                      )}
+                      <div className="p-5">
+                        <div className="flex items-start justify-between gap-3">
+                          <h3 className="text-lg font-bold text-slate-900">{service.name}</h3>
+                          <p className="shrink-0 font-extrabold text-blue-800">₹{service.basePrice}</p>
+                        </div>
+                        {service.description && <p className="mt-3 line-clamp-3 text-sm leading-6 text-slate-600">{service.description}</p>}
+                        {service.reviewCount > 0 ? (
+                          <p className="mt-4 flex items-center gap-1 text-sm font-bold text-slate-700">
+                            <Star className="h-4 w-4 fill-amber-400 text-amber-400" /> {service.rating.toFixed(1)} ({service.reviewCount})
+                          </p>
+                        ) : (
+                          <p className="mt-4 text-sm text-slate-500">No approved reviews yet</p>
+                        )}
+                      </div>
+                    </Link>
+                  );
+                })}
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="bg-white py-14 sm:py-20">
         <div className="container-custom">
           <div className="mb-8 flex items-end justify-between gap-4">
             <div>
-              <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-700">Available now</p>
+              <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-700">Featured services</p>
               <h2 className="mt-2 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">Services near you</h2>
             </div>
             <Link to="/services" className="hidden items-center gap-2 pb-1 text-sm font-bold text-blue-700 hover:text-blue-900 sm:inline-flex">
@@ -305,6 +375,22 @@ export default function Home() {
           </Link>
         </div>
       </section>
+
+      {trendingServices.length > 0 && (
+        <section className="bg-slate-50 py-14 sm:py-20">
+          <div className="container-custom">
+            <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-700">Most reviewed</p>
+            <h2 className="mt-2 text-3xl font-extrabold text-slate-900 sm:text-4xl">Trending services</h2>
+            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              {trendingServices.map((service) => (
+                <ServiceCard key={service._id} service={service} onDeleted={handleDeleted} onEdit={setEditService} />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      <CustomerVideoReviews />
 
       <section className="bg-white py-12 sm:py-16">
         <div className="container-custom">

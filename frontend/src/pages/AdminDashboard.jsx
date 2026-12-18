@@ -9,9 +9,11 @@ import AdminLeadAnalytics from '../components/AdminLeadAnalytics';
 import AdminRegistrations from '../components/AdminRegistrations';
 import AdminProviders from '../components/AdminProviders';
 import ServiceBranchesPanel from '../components/ServiceBranchesPanel';
+import AdminMediaManager from '../components/AdminMediaManager';
+import AdminReviewModeration from '../components/AdminReviewModeration';
 
-const EMPTY_FORM = { name: '', category: '', description: '', basePrice: '', estimatedTime: '' };
-const CATEGORIES = ['Plumber', 'House Cleaning', 'Water Tank Cleaning', 'Electrical Services', 'Haircut', 'Mutton Cutter', "Women's Haircut"];
+const EMPTY_FORM = { name: '', category: '', description: '', basePrice: '', estimatedTime: '', isActive: true };
+const CATEGORIES = ['Haircut', 'Women Haircut', 'Plumber', 'Electrician', 'Water Tank Cleaning', 'House Cleaning', 'Painting Service', 'Electronics Repair Service', 'Home Construction', 'Reels / Event Video Shoot', 'Chef', 'Security', 'Water Can', 'Tent Service', 'Goat Cutter', 'Chicken Cutter', 'Yoga & Diet Teacher', 'Nurse', 'Physiotherapy', 'Food Diet Teacher', 'Caretaker', 'Other'];
 
 export default function AdminDashboard() {
   const logout = useAuthStore((state) => state.logout);
@@ -62,7 +64,7 @@ export default function AdminDashboard() {
   }, [activeTab, analyticsFrom, analyticsTo]);
 
   const openAdd = () => { setForm(EMPTY_FORM); setEditId(null); setModal('add'); };
-  const openEdit = (s) => { setForm({ name: s.name, category: s.category, description: s.description, basePrice: s.basePrice, estimatedTime: s.estimatedTime || '' }); setEditId(s._id); setModal('edit'); };
+  const openEdit = (s) => { setForm({ name: s.name, category: s.category, description: s.description, basePrice: s.basePrice, estimatedTime: s.estimatedTime || '', isActive: s.isActive !== false }); setEditId(s._id); setModal('edit'); };
   const closeModal = () => { setModal(null); setEditId(null); };
 
   const handleSave = async (e) => {
@@ -94,7 +96,7 @@ export default function AdminDashboard() {
     }
   };
 
-  const tabs = ['stats', 'services', 'providers', 'branches', 'registrations', 'analytics', 'leads', 'hospitalRequests', 'hospitalProviders'];
+  const tabs = ['stats', 'services', 'media', 'reviews', 'providers', 'branches', 'registrations', 'analytics', 'leads', 'hospitalRequests', 'hospitalProviders'];
   const dailyRows = (analytics?.dailyTotals || []).reduce((rows, event) => {
     const row = rows.get(event.date) || { date: event.date, total: 0, pageViews: 0, calls: 0, whatsapp: 0 };
     row.total += event.count;
@@ -138,7 +140,7 @@ export default function AdminDashboard() {
               className={`px-6 py-2.5 rounded-lg font-semibold text-sm capitalize transition-all ${
                 activeTab === tab ? 'bg-amber-500 text-white shadow-lg' : 'text-slate-400 hover:text-white'
               }`}>
-              {tab === 'stats' ? 'Dashboard' : tab === 'services' ? 'Manage Services' : tab === 'providers' ? 'Service Providers' : tab === 'branches' ? 'Service Areas' : tab === 'hospitalRequests' ? 'Hospital Requests' : tab === 'hospitalProviders' ? 'Hospital Providers' : tab === 'leads' ? 'AI SMART LEAD ANALYTICS' : tab === 'registrations' ? 'Registrations' : 'Analytics'}
+              {tab === 'stats' ? 'Dashboard' : tab === 'services' ? 'Manage Services' : tab === 'media' ? 'Media' : tab === 'reviews' ? 'Reviews' : tab === 'providers' ? 'Service Providers' : tab === 'branches' ? 'Service Areas' : tab === 'hospitalRequests' ? 'Hospital Requests' : tab === 'hospitalProviders' ? 'Hospital Providers' : tab === 'leads' ? 'AI SMART LEAD ANALYTICS' : tab === 'registrations' ? 'Registrations' : 'Analytics'}
             </button>
           ))}
         </div>
@@ -268,6 +270,8 @@ export default function AdminDashboard() {
 
         {activeTab === 'hospitalRequests' && <HospitalRequestsPanel />}
         {activeTab === 'hospitalProviders' && <HospitalServiceProvidersPanel />}
+        {activeTab === 'media' && <AdminMediaManager />}
+        {activeTab === 'reviews' && <AdminReviewModeration />}
         {activeTab === 'providers' && <AdminProviders />}
         {activeTab === 'leads' && <AdminLeadAnalytics />}
         {activeTab === 'registrations' && <AdminRegistrations />}
@@ -370,6 +374,10 @@ export default function AdminDashboard() {
                     className="input-field" placeholder="1-2 hours" />
                 </div>
               </div>
+              <label className="flex items-center gap-2 text-sm font-semibold text-slate-300">
+                <input type="checkbox" checked={form.isActive} onChange={(event) => setForm({ ...form, isActive: event.target.checked })} />
+                Published
+              </label>
               <div className="flex space-x-3 pt-2">
                 <button type="button" onClick={closeModal} className="btn-secondary flex-1">Cancel</button>
                 <button type="submit" disabled={saving}

@@ -6,7 +6,9 @@ export const filterPublicProviders = (providers, { search = '', category = '', l
   const selectedLocation = normalize(location);
 
   return providers.filter((provider) => {
-    if (provider.isActive !== true || provider.isVerified !== true) return false;
+    if (provider.isActive !== true) return false;
+    if (provider.isVerified !== true) return false;
+    if (['Pending', 'Rejected'].includes(provider.approvalStatus)) return false;
 
     const name = normalize(provider.userId?.name);
     const providerCategory = normalize(provider.serviceCategory);
