@@ -4,6 +4,7 @@ import {
   approveProviderVerification,
   createProviderVerification,
   rejectProviderVerification,
+  revokeProviderVerification,
 } from '../services/providerVerificationApi';
 
 const PAGE_SIZE = 10;
@@ -172,13 +173,20 @@ export default function AdminProviders() {
           payload
         );
         setVerificationMessage('Provider services approved and published.');
-      } else {
+      } else if (action === 'reject') {
         await rejectProviderVerification(
           selectedProvider._id,
           verification._id,
           payload
         );
         setVerificationMessage('Provider services rejected and unpublished.');
+      } else if (action === 'revoke') {
+        await revokeProviderVerification(
+          selectedProvider._id,
+          verification._id,
+          payload
+        );
+        setVerificationMessage('Provider services revoked and unpublished.');
       }
       await reloadProviders();
     } catch (requestError) {
@@ -331,6 +339,14 @@ export default function AdminProviders() {
               Mapping status: {displayValue(selectedProvider.legacyMappingStatus)}
               {selectedProvider.manualVerificationStatus ? ` · Manual status: ${selectedProvider.manualVerificationStatus}` : ''}
             </p>
+            {selectedProvider.verification?.evidenceType && (
+              <p className="mt-2 text-xs text-slate-300">
+                Existing evidence: {selectedProvider.verification.evidenceType}
+                {selectedProvider.verification.evidenceReferenceHash
+                  ? ` · Reference hash: ${selectedProvider.verification.evidenceReferenceHash.slice(0, 12)}…`
+                  : ''}
+              </p>
+            )}
             {selectedProvider.legacyMappingStatus === 'ambiguous' && (
               <p className="mt-2 text-xs text-amber-300">Multiple exact-ID matches exist. Select only services explicitly confirmed.</p>
             )}
@@ -384,6 +400,9 @@ export default function AdminProviders() {
               </button>
               <button type="button" disabled={verificationLoading} onClick={() => submitVerificationAction('reject')} className="rounded-lg border border-red-400/40 px-4 py-2 text-sm font-bold text-red-300 disabled:opacity-50">
                 Reject
+              </button>
+              <button type="button" disabled={verificationLoading} onClick={() => submitVerificationAction('revoke')} className="rounded-lg border border-amber-400/40 px-4 py-2 text-sm font-bold text-amber-300 disabled:opacity-50">
+                Revoke
               </button>
             </div>
           </section>

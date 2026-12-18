@@ -287,3 +287,80 @@ export const rejectVerification = async ({
     await session.endSession();
   }
 };
+
+export const revokeVerification = async ({
+  verificationId,
+  providerUserId,
+  revision,
+  evidenceReference,
+  evidenceNotes,
+  adminId,
+}) => {
+  if (!mongoose.isValidObjectId(verificationId) || !mongoose.isValidObjectId(providerUserId)) {
+    throw new Error('Invalid verification or provider ID.');
+  }
+  if (!Number.isInteger(revision) || revision < 1) {
+    throw new Error('A valid revision is required.');
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    let result;
+    await session.withTransaction(async () => {
+      const verification = await ProviderServiceVerification.findOne({
+        _id: verificationId,
+        providerUserId,
+        revision,
+        status: { $ne: 'revoked' },
+      }).session(session);
+      if (!verification) {
+        throw new Error('Verification changed or is already revoked.');
+      }
+
+      const update = await ProviderServiceVerification.findOneAndUpdate(
+        { _id: verificationId, providerUserId, revision, status: { $ne: 'revoked' } },
+        {
+          $set: {
+            status: 'revoked',
+            publicationStatus: 'revoked',
+            revision: revision + 1,
+            revokedByAdminId: adminId,
+            revokedAt: new Date(),
+            approvedByAdminId: null,
+            approvedAt: null,
+            evidenceReference: evidenceReference?.trim() || verification.evidenceReference || '',
+            evidenceReferenceHash: hashEvidence(evidenceReference || verification.evidenceReference),
+            evidenceNotes: evidenceNotes?.trim() || verification.evidenceNotes || '',
+          },
+        },
+        { returnDocument: 'after', runValidators: true, session }
+      );
+      if (!update) throw new Error('Verification changed during revocation.');
+
+      await auditAction(
+        { audit: ProviderServiceVerificationAudit },
+        {
+          eventId: crypto.randomUUID(),
+          verificationId,
+          providerUserId,
+          adminId,
+          action: 'revoked',
+          previousStatus: verification.status,
+          newStatus: 'revoked',
+          previousRevision: revision,
+          newRevision: revision + 1,
+          selectedServiceIdsBefore: verification.selectedServiceIds,
+          selectedServiceIdsAfter: verification.selectedServiceIds,
+          evidenceReferenceHash: hashEvidence(evidenceReference || verification.evidenceReference),
+          evidenceNotesHash: hashEvidence(evidenceNotes || verification.evidenceNotes),
+          actorRole: 'admin',
+        },
+        session
+      );
+      result = update;
+    });
+    return result;
+  } finally {
+    await session.endSession();
+  }
+};

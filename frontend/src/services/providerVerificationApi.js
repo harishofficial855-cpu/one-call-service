@@ -19,3 +19,9 @@ export const rejectProviderVerification = (providerUserId, verificationId, paylo
     `/admin/providers/${providerUserId}/service-verification/${verificationId}/reject`,
     payload
   );
+
+export const revokeProviderVerification = (providerUserId, verificationId, payload) =>
+  api.post(
+    `/admin/providers/${providerUserId}/service-verification/${verificationId}/revoke`,
+    payload
+  );

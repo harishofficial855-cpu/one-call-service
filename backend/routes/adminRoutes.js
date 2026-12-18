@@ -30,6 +30,7 @@ import {
   createProviderVerification,
   approveProviderVerification,
   rejectProviderVerification,
+  revokeProviderVerification,
 } from '../controllers/providerServiceVerificationController.js';
 
 const router = express.Router();
@@ -56,5 +57,6 @@ router.get('/providers/:providerUserId/service-verification', authMiddleware, ac
 router.post('/providers/:providerUserId/service-verification', authMiddleware, activeAdminMiddleware, createProviderVerification);
 router.post('/providers/:providerUserId/service-verification/:verificationId/approve', authMiddleware, activeAdminMiddleware, approveProviderVerification);
 router.post('/providers/:providerUserId/service-verification/:verificationId/reject', authMiddleware, activeAdminMiddleware, rejectProviderVerification);
+router.post('/providers/:providerUserId/service-verification/:verificationId/revoke', authMiddleware, activeAdminMiddleware, revokeProviderVerification);
 
 export default router;

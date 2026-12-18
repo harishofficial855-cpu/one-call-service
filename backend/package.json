@@ -11,6 +11,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "seed": "node seed.js",
+    "migration:provider-verification-indexes": "node scripts/ensureProviderVerificationIndexes.js",
     "test": "node --experimental-vm-modules --test test/*.test.js"
   },
   "keywords": [

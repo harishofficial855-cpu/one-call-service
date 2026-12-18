@@ -9,6 +9,7 @@ import {
   approveVerification,
   createVerificationDraft,
   rejectVerification,
+  revokeVerification,
 } from '../services/providerVerificationService.js';
 
 const legacyMappingStatus = (providerUserId, services) => {
@@ -155,6 +156,20 @@ export const rejectProviderVerification = asyncHandler(async (req, res) => {
   const { providerUserId, verificationId } = req.params;
   const body = req.body || {};
   const verification = await rejectVerification({
+    verificationId,
+    providerUserId,
+    revision: Number(body.revision),
+    evidenceReference: body.evidenceReference,
+    evidenceNotes: body.evidenceNotes,
+    adminId: req.user.id,
+  });
+  res.status(200).json({ success: true, verification });
+});
+
+export const revokeProviderVerification = asyncHandler(async (req, res) => {
+  const { providerUserId, verificationId } = req.params;
+  const body = req.body || {};
+  const verification = await revokeVerification({
     verificationId,
     providerUserId,
     revision: Number(body.revision),

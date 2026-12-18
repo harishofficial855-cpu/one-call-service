@@ -7,6 +7,7 @@ import {
   validateVerificationServiceIds,
   approveVerification,
   rejectVerification,
+  revokeVerification,
 } from '../services/providerVerificationService.js';
 
 test('verification schema enforces one active record per provider', () => {
@@ -113,5 +114,54 @@ test('rejection keeps publication draft and never approved', async () => {
   } finally {
     mongoose.startSession = originalStartSession;
     ProviderServiceVerification.findOne = originalFindOne;
+  }
+});
+
+test('revocation is rejected for stale revisions', async () => {
+  const originalStartSession = mongoose.startSession;
+  mongoose.startSession = async () => ({
+    async withTransaction(callback) { await callback(); },
+    async endSession() {},
+  });
+  const originalFindOne = ProviderServiceVerification.findOne;
+  ProviderServiceVerification.findOne = () => ({
+    session: async () => null,
+  });
+  try {
+    await assert.rejects(
+      revokeVerification({
+        verificationId: '507f1f77bcf86cd799439021',
+        providerUserId: '507f1f77bcf86cd799439022',
+        revision: 1,
+        evidenceReference: 'revocation evidence',
+        evidenceNotes: 'Approved listing revoked',
+        adminId: 'admin',
+      }),
+      /changed|already revoked/
+    );
+  } finally {
+    mongoose.startSession = originalStartSession;
+    ProviderServiceVerification.findOne = originalFindOne;
+  }
+});
+
+test('provider verification index migration is idempotent', async () => {
+  const verification = ProviderServiceVerification;
+  const audit = ProviderServiceVerificationAudit;
+  let verificationCalls = 0;
+  let auditCalls = 0;
+  const originalVerificationCreateIndexes = verification.createIndexes;
+  const originalAuditCreateIndexes = audit.createIndexes;
+  verification.createIndexes = async () => { verificationCalls += 1; };
+  audit.createIndexes = async () => { auditCalls += 1; };
+  try {
+    const { ensureProviderVerificationIndexes } = await import('../scripts/ensureProviderVerificationIndexes.js');
+    await ensureProviderVerificationIndexes({ readyState: 1 });
+    await ensureProviderVerificationIndexes({ readyState: 1 });
+    assert.equal(verificationCalls, 2);
+    assert.equal(auditCalls, 2);
+  } finally {
+    verification.createIndexes = originalVerificationCreateIndexes;
+    audit.createIndexes = originalAuditCreateIndexes;
   }
 });
