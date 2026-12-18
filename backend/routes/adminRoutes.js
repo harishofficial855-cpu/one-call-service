@@ -23,6 +23,14 @@ import {
 } from '../controllers/trackingController.js';
 import { getRegistrations, updateRegistrationStatus } from '../controllers/adminRegistrationController.js';
 import { trackingRateLimit } from '../middleware/trackingRateLimit.js';
+import { activeAdminMiddleware } from '../middleware/activeAdmin.js';
+import {
+  listProviderVerifications,
+  getProviderVerification,
+  createProviderVerification,
+  approveProviderVerification,
+  rejectProviderVerification,
+} from '../controllers/providerServiceVerificationController.js';
 
 const router = express.Router();
 
@@ -43,5 +51,10 @@ router.get('/registrations', authMiddleware, roleMiddleware('admin'), getRegistr
 router.patch('/registrations/:role/:id', authMiddleware, roleMiddleware('admin'), updateRegistrationStatus);
 router.put('/users/:id/activate', authMiddleware, roleMiddleware('admin'), activateUser);
 router.delete('/users/:id', authMiddleware, roleMiddleware('admin'), deleteUser);
+router.get('/provider-verifications', authMiddleware, activeAdminMiddleware, listProviderVerifications);
+router.get('/providers/:providerUserId/service-verification', authMiddleware, activeAdminMiddleware, getProviderVerification);
+router.post('/providers/:providerUserId/service-verification', authMiddleware, activeAdminMiddleware, createProviderVerification);
+router.post('/providers/:providerUserId/service-verification/:verificationId/approve', authMiddleware, activeAdminMiddleware, approveProviderVerification);
+router.post('/providers/:providerUserId/service-verification/:verificationId/reject', authMiddleware, activeAdminMiddleware, rejectProviderVerification);
 
 export default router;

@@ -1,5 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import api from '../services/api';
+import {
+  approveProviderVerification,
+  createProviderVerification,
+  rejectProviderVerification,
+} from '../services/providerVerificationApi';
 
 const PAGE_SIZE = 10;
 
@@ -33,6 +38,13 @@ export default function AdminProviders() {
   const [approval, setApproval] = useState('');
   const [page, setPage] = useState(1);
   const [selectedProviderId, setSelectedProviderId] = useState('');
+  const [mappingStatus, setMappingStatus] = useState('');
+  const [selectedServiceIds, setSelectedServiceIds] = useState([]);
+  const [evidenceType, setEvidenceType] = useState('provider_confirmation');
+  const [evidenceReference, setEvidenceReference] = useState('');
+  const [evidenceNotes, setEvidenceNotes] = useState('');
+  const [verificationLoading, setVerificationLoading] = useState(false);
+  const [verificationMessage, setVerificationMessage] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -80,9 +92,12 @@ export default function AdminProviders() {
       const matchesApproval = !approval
         || (approval === 'not-recorded' && !provider.approvalStatus)
         || provider.approvalStatus === approval;
-      return matchesName && matchesCategory && matchesLocation && matchesVerification && matchesApproval;
+      const matchesMapping = !mappingStatus
+        || provider.legacyMappingStatus === mappingStatus
+        || (mappingStatus === 'manuallyApproved' && provider.manualVerificationStatus === 'approved');
+      return matchesName && matchesCategory && matchesLocation && matchesVerification && matchesApproval && matchesMapping;
     });
-  }, [providers, search, category, location, verification, approval]);
+  }, [providers, search, category, location, verification, approval, mappingStatus]);
 
   useEffect(() => { setPage(1); }, [search, category, location, verification, approval]);
 
@@ -90,6 +105,88 @@ export default function AdminProviders() {
   const currentPage = Math.min(page, pageCount);
   const visibleProviders = filteredProviders.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const selectedProvider = providers.find((provider) => provider._id === selectedProviderId);
+  useEffect(() => {
+    if (!selectedProvider) {
+      setSelectedServiceIds([]);
+      setEvidenceReference('');
+      setEvidenceNotes('');
+      setVerificationMessage('');
+      return;
+    }
+    const selected = selectedProvider.verification?.selectedServiceIds || [];
+    setSelectedServiceIds(selected.map((id) => String(id)));
+    setEvidenceReference('');
+    setEvidenceNotes('');
+    setVerificationMessage('');
+  }, [selectedProviderId]);
+
+  const reloadProviders = async () => {
+    const { data } = await api.get('/admin/providers');
+    setProviders(Array.isArray(data.providers) ? data.providers : []);
+  };
+
+  const toggleServiceSelection = (serviceId) => {
+    setSelectedServiceIds((current) => (
+      current.includes(serviceId)
+        ? current.filter((id) => id !== serviceId)
+        : [...current, serviceId]
+    ));
+  };
+
+  const submitVerificationAction = async (action) => {
+    if (!selectedProvider) return;
+    if (action === 'approve' && selectedServiceIds.length === 0) {
+      setVerificationMessage('Select at least one service to approve.');
+      return;
+    }
+    if (!evidenceReference.trim()) {
+      setVerificationMessage('Evidence/reference is required.');
+      return;
+    }
+    setVerificationLoading(true);
+    setVerificationMessage('');
+    try {
+      let verification = selectedProvider.verification;
+      if (!verification) {
+        const { data } = await createProviderVerification(selectedProvider._id, {
+          providerProfileId: selectedProvider.providerProfileId,
+          selectedServiceIds,
+          primaryServiceId: selectedServiceIds.length === 1 ? selectedServiceIds[0] : null,
+          evidenceType,
+          evidenceReference,
+          evidenceNotes,
+        });
+        verification = data.verification;
+      }
+      const payload = {
+        revision: verification.revision,
+        selectedServiceIds,
+        evidenceType,
+        evidenceReference,
+        evidenceNotes,
+      };
+      if (action === 'approve') {
+        await approveProviderVerification(
+          selectedProvider._id,
+          verification._id,
+          payload
+        );
+        setVerificationMessage('Provider services approved and published.');
+      } else {
+        await rejectProviderVerification(
+          selectedProvider._id,
+          verification._id,
+          payload
+        );
+        setVerificationMessage('Provider services rejected and unpublished.');
+      }
+      await reloadProviders();
+    } catch (requestError) {
+      setVerificationMessage(requestError.response?.data?.message || 'Verification action failed.');
+    } finally {
+      setVerificationLoading(false);
+    }
+  };
 
   return (
     <section aria-label="Service providers" className="space-y-5">
@@ -103,7 +200,7 @@ export default function AdminProviders() {
         </p>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
         <input
           aria-label="Search provider name"
           value={search}
@@ -132,6 +229,13 @@ export default function AdminProviders() {
           <option value="Rejected">Rejected</option>
           <option value="not-recorded">Not recorded</option>
         </select>
+        <select aria-label="Filter by legacy mapping status" value={mappingStatus} onChange={(event) => setMappingStatus(event.target.value)} className="input-field">
+          <option value="">All mapping statuses</option>
+          <option value="verified">Verified exact ID</option>
+          <option value="ambiguous">Ambiguous exact ID</option>
+          <option value="unmatched">Unmatched</option>
+          <option value="manuallyApproved">Manually approved</option>
+        </select>
       </div>
 
       {error && <p role="alert" className="rounded-lg border border-red-500/30 bg-red-950/40 p-3 text-sm text-red-300">{error}</p>}
@@ -152,7 +256,7 @@ export default function AdminProviders() {
             <table className="w-full min-w-[1150px] text-left text-sm">
               <thead className="bg-slate-800 text-xs uppercase tracking-wide text-slate-400">
                 <tr>
-                  {['Provider', 'Service category', 'Phone', 'Email', 'Location', 'Experience', 'Approval', 'Verification', 'Account', 'Registered', 'Details'].map((heading) => (
+                  {['Provider', 'Service category', 'Phone', 'Email', 'Location', 'Experience', 'Mapping', 'Approval', 'Verification', 'Account', 'Registered', 'Details'].map((heading) => (
                     <th key={heading} className="px-4 py-3">{heading}</th>
                   ))}
                 </tr>
@@ -166,6 +270,7 @@ export default function AdminProviders() {
                     <td className="px-4 py-3">{displayValue(provider.userId?.email)}</td>
                     <td className="px-4 py-3">{displayValue(provider.location)}</td>
                     <td className="px-4 py-3">{displayValue(provider.experience)}</td>
+                    <td className="px-4 py-3">{displayValue(provider.manualVerificationStatus === 'approved' ? 'Manually approved' : provider.legacyMappingStatus)}</td>
                     <td className="px-4 py-3">{displayValue(provider.approvalStatus)}</td>
                     <td className="px-4 py-3">{displayStatus(provider.isVerified, 'Verified', 'Pending')}</td>
                     <td className="px-4 py-3">{displayStatus(provider.isActive, 'Active', 'Inactive')}</td>
@@ -220,6 +325,68 @@ export default function AdminProviders() {
             <Detail label="Registration date" value={formatDate(selectedProvider.createdAt)} />
             <Detail label="Description" value={selectedProvider.description} />
           </dl>
+          <section className="mt-6 border-t border-slate-700 pt-5">
+            <h4 className="text-sm font-bold text-white">Manual service verification</h4>
+            <p className="mt-1 text-xs text-slate-400">
+              Mapping status: {displayValue(selectedProvider.legacyMappingStatus)}
+              {selectedProvider.manualVerificationStatus ? ` · Manual status: ${selectedProvider.manualVerificationStatus}` : ''}
+            </p>
+            {selectedProvider.legacyMappingStatus === 'ambiguous' && (
+              <p className="mt-2 text-xs text-amber-300">Multiple exact-ID matches exist. Select only services explicitly confirmed.</p>
+            )}
+            {selectedProvider.legacyMappingStatus === 'unmatched' && (
+              <p className="mt-2 text-xs text-red-300">No exact-ID match. Service details remain unverified unless confirmed.</p>
+            )}
+            <div className="mt-4 space-y-2">
+              {(selectedProvider.legacyMappingStatus === 'unmatched'
+                ? (selectedProvider.manualCandidates || [])
+                : (selectedProvider.exactMatches || [])
+              ).map((service) => (
+                <label key={service._id} className="flex items-start gap-3 rounded-lg border border-slate-700 bg-slate-900/50 p-3 text-sm text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={selectedServiceIds.includes(String(service._id))}
+                    onChange={() => toggleServiceSelection(String(service._id))}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    <strong>{service.name || 'Unnamed service'}</strong>
+                    <span className="block text-xs text-slate-400">{service.category || 'Category not recorded'} · {service._id}</span>
+                  </span>
+                </label>
+              ))}
+              {(!selectedProvider.exactMatches?.length && !selectedProvider.manualCandidates?.length) && (
+                <p className="text-sm text-slate-400">No exact-ID candidate services are available.</p>
+              )}
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-bold text-slate-300">
+                Evidence type
+                <select value={evidenceType} onChange={(event) => setEvidenceType(event.target.value)} className="input-field mt-1">
+                  <option value="provider_confirmation">Provider confirmation</option>
+                  <option value="admin_document">Admin document</option>
+                  <option value="registration_record">Registration record</option>
+                </select>
+              </label>
+              <label className="text-xs font-bold text-slate-300">
+                Evidence/reference
+                <input value={evidenceReference} onChange={(event) => setEvidenceReference(event.target.value)} className="input-field mt-1" maxLength={500} />
+              </label>
+            </div>
+            <label className="mt-3 block text-xs font-bold text-slate-300">
+              Evidence notes
+              <textarea value={evidenceNotes} onChange={(event) => setEvidenceNotes(event.target.value)} className="input-field mt-1" rows={3} maxLength={2000} />
+            </label>
+            {verificationMessage && <p className="mt-3 rounded-lg bg-slate-900 p-3 text-sm text-slate-200" role="status">{verificationMessage}</p>}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <button type="button" disabled={verificationLoading} onClick={() => submitVerificationAction('approve')} className="rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+                Approve and publish
+              </button>
+              <button type="button" disabled={verificationLoading} onClick={() => submitVerificationAction('reject')} className="rounded-lg border border-red-400/40 px-4 py-2 text-sm font-bold text-red-300 disabled:opacity-50">
+                Reject
+              </button>
+            </div>
+          </section>
         </section>
       )}
     </section>

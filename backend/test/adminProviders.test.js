@@ -4,6 +4,7 @@ import express from 'express';
 import Provider from '../models/Provider.js';
 import User from '../models/User.js';
 import Service from '../models/Service.js';
+import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
 import adminRoutes from '../routes/adminRoutes.js';
 import { signJwtToken } from '../utils/jwt.js';
 
@@ -25,6 +26,7 @@ test('admin provider listing returns profile and legacy accounts without exposin
   const originalProviderFind = Provider.find;
   const originalUserFind = User.find;
   const originalServiceFind = Service.find;
+  const originalVerificationFind = ProviderServiceVerification.find;
   let providerProjection = '';
   let populateProjection = '';
   let userProjection = '';
@@ -93,6 +95,7 @@ test('admin provider listing returns profile and legacy accounts without exposin
     serviceLocation: 'Hanamkonda',
     providerName: 'Legacy Provider',
   }], undefined);
+  ProviderServiceVerification.find = () => queryFor([], {});
 
   const app = express();
   app.use('/api/admin', adminRoutes);
@@ -148,6 +151,7 @@ test('admin provider listing returns profile and legacy accounts without exposin
     Provider.find = originalProviderFind;
     User.find = originalUserFind;
     Service.find = originalServiceFind;
+    ProviderServiceVerification.find = originalVerificationFind;
     if (previousSecret === undefined) delete process.env.JWT_SECRET;
     else process.env.JWT_SECRET = previousSecret;
   }

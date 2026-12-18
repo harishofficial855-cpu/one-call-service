@@ -16,6 +16,7 @@ import {
 } from '../services/email.js';
 import { hasOnlyAllowedFields } from '../utils/requestValidation.js';
 import { mapLegacyProvider } from '../services/legacyProviderMapper.js';
+import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
 import {
   EMAIL_PATTERN,
   ensureAdminCredential,
@@ -369,7 +370,7 @@ export const getCustomerById = asyncHandler(async (req, res) => {
 });
 
 export const getAllProviders = asyncHandler(async (req, res) => {
-  const [profiles, providerUsers, legacyServices] = await Promise.all([
+  const [profiles, providerUsers, legacyServices, verifications] = await Promise.all([
     Provider.find()
       .select('userId serviceCategory experience description specialization location serviceLocations availability rating reviewCount completedJobs isVerified registrationPaymentStatus registrationPaidAt isActive createdAt updatedAt')
       .populate('userId', 'name email phone approvalStatus rejectionReason')
@@ -382,7 +383,11 @@ export const getAllProviders = asyncHandler(async (req, res) => {
     Service.find({})
       .select('category description experience serviceLocation address availableTime providerName phone createdBy')
       .lean(),
+    ProviderServiceVerification.find().lean(),
   ]);
+  const verificationByUser = new Map(
+    verifications.map((verification) => [verification.providerUserId.toString(), verification])
+  );
   const profileUserIds = new Set();
   const uniqueProfiles = profiles.filter((profile) => {
     const userId = profile.userId?._id?.toString() || profile.userId?.toString();
@@ -393,27 +398,45 @@ export const getAllProviders = asyncHandler(async (req, res) => {
   });
   const legacyProviders = providerUsers
     .filter((user) => !profileUserIds.has(user._id.toString()))
-    .map((user) => ({
-      ...mapLegacyProvider(
+    .map((user) => {
+      const exactMatches = legacyServices.filter(
+        (service) => service.createdBy?.toString() === user._id.toString()
+      );
+      const verification = verificationByUser.get(user._id.toString()) || null;
+      const mapped = mapLegacyProvider(
         {
           ...user,
           approvalStatus: user.approvalStatus ?? null,
           isActive: user.isActive ?? null,
         },
-        legacyServices
-      ),
-      userId: {
-        _id: user._id,
-        name: user.name,
-        email: user.email,
-        phone: user.phone,
-      },
-      rejectionReason: user.rejectionReason || '',
-      approvalStatus: user.approvalStatus ?? null,
-      isVerified: null,
-      isActive: user.isActive ?? null,
-      registrationPaymentStatus: null,
-    }));
+        []
+      );
+      return {
+        ...mapped,
+        exactMatches,
+        manualCandidates: exactMatches.length === 0
+          ? legacyServices.filter((service) => service.isActive !== false)
+          : [],
+        legacyMappingStatus: exactMatches.length === 1
+          ? 'verified'
+          : exactMatches.length > 1
+            ? 'ambiguous'
+            : 'unmatched',
+        manualVerificationStatus: verification?.status || 'unverified',
+        verification,
+        userId: {
+          _id: user._id,
+          name: user.name,
+          email: user.email,
+          phone: user.phone,
+        },
+        rejectionReason: user.rejectionReason || '',
+        approvalStatus: user.approvalStatus ?? null,
+        isVerified: null,
+        isActive: user.isActive ?? null,
+        registrationPaymentStatus: null,
+      };
+    });
   const providers = [
     ...uniqueProfiles.map((profile) => ({
       _id: profile._id,
