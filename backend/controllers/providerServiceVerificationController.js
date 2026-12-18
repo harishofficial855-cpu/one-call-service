@@ -129,7 +129,6 @@ export const createProviderVerification = asyncHandler(async (req, res) => {
     selectedServiceIds: body.selectedServiceIds,
     primaryServiceId: body.primaryServiceId,
     evidenceType: body.evidenceType,
-    selectedServiceIds: body.selectedServiceIds,
     evidenceReference: body.evidenceReference,
     evidenceNotes: body.evidenceNotes,
     adminId: req.user.id,
