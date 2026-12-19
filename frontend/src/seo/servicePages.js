@@ -3,7 +3,7 @@ export const SITE_URL = 'https://one-call-service-d3r2.vercel.app';
 export const BUSINESS = {
   name: 'One Call Service',
   telephone: '+919989730775',
-  email: 'harishoffical855@gmail.com',
+  email: 'onecallservice58@gmail.com',
   areaServed: ['Warangal', 'Hanamkonda'],
 };
 
