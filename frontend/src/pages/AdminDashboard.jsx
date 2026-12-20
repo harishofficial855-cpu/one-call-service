@@ -11,6 +11,7 @@ import AdminProviders from '../components/AdminProviders';
 import ServiceBranchesPanel from '../components/ServiceBranchesPanel';
 import AdminMediaManager from '../components/AdminMediaManager';
 import AdminReviewModeration from '../components/AdminReviewModeration';
+import AdminCategoryLandings from '../components/AdminCategoryLandings';
 
 const EMPTY_FORM = { name: '', category: '', description: '', basePrice: '', estimatedTime: '', isActive: true };
 const CATEGORIES = ['Haircut', 'Women Haircut', 'Plumber', 'Electrician', 'Water Tank Cleaning', 'House Cleaning', 'Painting Service', 'Electronics Repair Service', 'Home Construction', 'Reels / Event Video Shoot', 'Chef', 'Security', 'Water Can', 'Tent Service', 'Goat Cutter', 'Chicken Cutter', 'Yoga & Diet Teacher', 'Nurse', 'Physiotherapy', 'Food Diet Teacher', 'Caretaker', 'Other'];
@@ -96,7 +97,7 @@ export default function AdminDashboard() {
     }
   };
 
-  const tabs = ['stats', 'services', 'media', 'reviews', 'providers', 'branches', 'registrations', 'analytics', 'leads', 'hospitalRequests', 'hospitalProviders'];
+  const tabs = ['stats', 'services', 'categoryLandings', 'media', 'reviews', 'providers', 'branches', 'registrations', 'analytics', 'leads', 'hospitalRequests', 'hospitalProviders'];
   const dailyRows = (analytics?.dailyTotals || []).reduce((rows, event) => {
     const row = rows.get(event.date) || { date: event.date, total: 0, pageViews: 0, calls: 0, whatsapp: 0 };
     row.total += event.count;
@@ -140,7 +141,7 @@ export default function AdminDashboard() {
               className={`px-6 py-2.5 rounded-lg font-semibold text-sm capitalize transition-all ${
                 activeTab === tab ? 'bg-amber-500 text-white shadow-lg' : 'text-slate-400 hover:text-white'
               }`}>
-              {tab === 'stats' ? 'Dashboard' : tab === 'services' ? 'Manage Services' : tab === 'media' ? 'Media' : tab === 'reviews' ? 'Reviews' : tab === 'providers' ? 'Service Providers' : tab === 'branches' ? 'Service Areas' : tab === 'hospitalRequests' ? 'Hospital Requests' : tab === 'hospitalProviders' ? 'Hospital Providers' : tab === 'leads' ? 'AI SMART LEAD ANALYTICS' : tab === 'registrations' ? 'Registrations' : 'Analytics'}
+              {tab === 'stats' ? 'Dashboard' : tab === 'services' ? 'Manage Services' : tab === 'categoryLandings' ? 'Category Pages' : tab === 'media' ? 'Media' : tab === 'reviews' ? 'Reviews' : tab === 'providers' ? 'Service Providers' : tab === 'branches' ? 'Service Areas' : tab === 'hospitalRequests' ? 'Hospital Requests' : tab === 'hospitalProviders' ? 'Hospital Providers' : tab === 'leads' ? 'AI SMART LEAD ANALYTICS' : tab === 'registrations' ? 'Registrations' : 'Analytics'}
             </button>
           ))}
         </div>
@@ -271,6 +272,7 @@ export default function AdminDashboard() {
         {activeTab === 'hospitalRequests' && <HospitalRequestsPanel />}
         {activeTab === 'hospitalProviders' && <HospitalServiceProvidersPanel />}
         {activeTab === 'media' && <AdminMediaManager />}
+        {activeTab === 'categoryLandings' && <AdminCategoryLandings />}
         {activeTab === 'reviews' && <AdminReviewModeration />}
         {activeTab === 'providers' && <AdminProviders />}
         {activeTab === 'leads' && <AdminLeadAnalytics />}

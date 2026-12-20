@@ -26,6 +26,7 @@ import mediaRoutes from './routes/mediaRoutes.js';
 import hospitalRoutes from './routes/hospitalRoutes.js';
 import hospitalServiceProviderRoutes from './routes/hospitalServiceProviderRoutes.js';
 import doctorRoutes from './routes/doctorRoutes.js';
+import categoryLandingRoutes from './routes/categoryLandingRoutes.js';
 import { validateJwtConfiguration } from './utils/jwt.js';
 import { initializeRealtime } from './services/realtime.js';
 import { ensureAdminCredential, getAdminEmail } from './services/adminBootstrap.js';
@@ -74,6 +75,7 @@ app.use('/api/upload', uploadRoutes);
 app.use('/api/hospitals', hospitalRoutes);
 app.use('/api/doctors', doctorRoutes);
 app.use('/api/hospital-service-providers', hospitalServiceProviderRoutes);
+app.use('/api/category-landings', categoryLandingRoutes);
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({ success: true, message: 'Server is running' });

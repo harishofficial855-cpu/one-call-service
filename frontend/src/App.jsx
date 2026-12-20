@@ -16,6 +16,8 @@ const Home = lazy(() => import('./pages/Home'));
 const Services = lazy(() => import('./pages/Services'));
 const ServiceDetails = lazy(() => import('./pages/ServiceDetails'));
 const ServiceAreaPage = lazy(() => import('./pages/ServiceAreaPage'));
+const CategoryLandingPage = lazy(() => import('./pages/CategoryLandingPage'));
+const CategoryShowcaseService = lazy(() => import('./pages/CategoryShowcaseService'));
 const Doctors = lazy(() => import('./pages/Doctors'));
 const Offers = lazy(() => import('./pages/Offers'));
 const About = lazy(() => import('./pages/About'));
@@ -120,6 +122,9 @@ function AppLayout({ user }) {
               <Route path="/forgot-password" element={<LazyRequestPasswordReset />} />
               <Route path="/reset-password/:token" element={<LazyResetCustomerPassword />} />
               <Route path="/local-services/:slug" element={<ServiceAreaPage />} />
+              <Route path="/category/:slug/service/:serviceId" element={<CategoryShowcaseService />} />
+              <Route path="/category/:slug/:gender" element={<CategoryLandingPage />} />
+              <Route path="/category/:slug" element={<CategoryLandingPage />} />
               <Route path="/services/:id" element={<ServiceDetails />} />
               <Route path="/booking" element={<ProtectedRoute requiredRole="customer"><Booking /></ProtectedRoute>} />
               <Route path="/booking/confirmation/:bookingId" element={<ProtectedRoute requiredRole="customer"><BookingConfirmation /></ProtectedRoute>} />
