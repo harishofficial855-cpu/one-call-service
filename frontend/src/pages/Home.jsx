@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight, BadgeCheck, Clock3, MapPin, Search, ShieldCheck,
   Sparkles, Star, Wrench, Zap, Droplets, SprayCan, Scissors,
-  Paintbrush, Computer, ChefHat, Shield, Tent, HeartPulse,
+  Paintbrush, Computer, ChefHat, Shield, Tent, HeartPulse, Home as HomeIcon,
   HeartHandshake, Flower2, HelpCircle, UserCircle,
 } from 'lucide-react';
 import api from '../services/api';
@@ -15,6 +15,7 @@ import PromoVideoBanner from '../components/PromoVideoBanner';
 import CustomerVideoReviews from '../components/CustomerVideoReviews';
 import { API_URL } from '../services/apiConfig';
 import { fetchServices } from '../services/serviceApi';
+import { categorySlug, fetchPublishedCategoryPages } from '../services/categoryLandingApi';
 
 const CATEGORY_ICONS = [
   [/haircut/i, Scissors],
@@ -32,6 +33,14 @@ const CATEGORY_ICONS = [
   [/care/i, HeartHandshake],
   [/yoga|diet/i, Flower2],
 ];
+const LANDING_CATEGORY_ICONS = {
+  scissors: Scissors,
+  sparkles: Sparkles,
+  flower: Flower2,
+  health: HeartPulse,
+  home: HomeIcon,
+  repair: Computer,
+};
 
 export function getCategoryIcon(category) {
   return CATEGORY_ICONS.find(([pattern]) => pattern.test(category))?.[1] || HelpCircle;
@@ -169,6 +178,7 @@ export function ServiceCard({ service, onDeleted, onEdit }) {
 export default function Home() {
   const [services, setServices] = useState([]);
   const [serviceImages, setServiceImages] = useState([]);
+  const [landingCategories, setLandingCategories] = useState([]);
   const [locations, setLocations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -216,9 +226,34 @@ export default function Home() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    fetchPublishedCategoryPages()
+      .then((pages) => { if (active) setLandingCategories(pages); })
+      .catch(() => { if (active) setLandingCategories([]); });
+    return () => { active = false; };
+  }, []);
+
   const categories = useMemo(
-    () => [...new Set(services.map((service) => service.category).filter(Boolean))],
-    [services]
+    () => {
+      const bySlug = new Map();
+      const landingByName = new Map(landingCategories.map((category) => [
+        categorySlug(category.name),
+        category,
+      ]));
+      for (const service of services) {
+        if (service.category) {
+          const configured = landingByName.get(categorySlug(service.category));
+          const slug = configured?.slug || categorySlug(service.category);
+          if (!bySlug.has(slug)) bySlug.set(slug, configured || { name: service.category, slug });
+        }
+      }
+      for (const category of landingCategories) {
+        if (category.name && category.slug) bySlug.set(category.slug, category);
+      }
+      return [...bySlug.values()];
+    },
+    [services, landingCategories]
   );
 
   const showToast = useCallback((message, type = 'success') => setToast({ message, type }), []);
@@ -274,17 +309,17 @@ export default function Home() {
         ) : categories.length ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             {categories.map((category) => {
-              const CategoryIcon = getCategoryIcon(category);
+              const CategoryIcon = LANDING_CATEGORY_ICONS[category.icon] || getCategoryIcon(category.name);
               return (
                 <Link
-                  key={category}
-                  to={`/services?category=${encodeURIComponent(category)}`}
+                  key={category.slug}
+                  to={`/category/${category.slug}`}
                   className="group flex min-h-28 items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-lg"
                 >
                   <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700 transition group-hover:bg-blue-700 group-hover:text-white">
                     <CategoryIcon className="h-6 w-6" aria-hidden="true" />
                   </span>
-                  <span className="text-sm font-bold leading-5 text-slate-800">{category}</span>
+                  <span className="text-sm font-bold leading-5 text-slate-800">{category.name}</span>
                 </Link>
               );
             })}
