@@ -11,6 +11,8 @@ import {
   verifyProvider,
   activateUser,
   deleteUser,
+  getAdminCommissions,
+  getProviderAvailabilityOverview,
 } from '../controllers/adminController.js';
 import { authMiddleware, roleMiddleware } from '../middleware/auth.js';
 import { adminLoginRateLimit } from '../middleware/adminLoginRateLimit.js';
@@ -32,6 +34,12 @@ import {
   rejectProviderVerification,
   revokeProviderVerification,
 } from '../controllers/providerServiceVerificationController.js';
+import {
+  getAdminCategories,
+  createCategory,
+  updateCategory,
+  deleteCategory,
+} from '../controllers/categoryController.js';
 
 const router = express.Router();
 
@@ -40,6 +48,12 @@ router.post('/password-reset/request', adminPasswordResetRateLimit, requestAdmin
 router.post('/password-reset/confirm', adminPasswordResetRateLimit, resetAdminPassword);
 router.post('/email/resend-api-key/rename', authMiddleware, roleMiddleware('admin'), renameResendApiKey);
 router.get('/stats', authMiddleware, roleMiddleware('admin'), getDashboardStats);
+router.get('/commissions', authMiddleware, roleMiddleware('admin'), getAdminCommissions);
+router.get('/provider-availability', authMiddleware, roleMiddleware('admin'), getProviderAvailabilityOverview);
+router.get('/categories', authMiddleware, roleMiddleware('admin'), getAdminCategories);
+router.post('/categories', authMiddleware, roleMiddleware('admin'), createCategory);
+router.put('/categories/:id', authMiddleware, roleMiddleware('admin'), updateCategory);
+router.delete('/categories/:id', authMiddleware, roleMiddleware('admin'), deleteCategory);
 router.get('/analytics', authMiddleware, roleMiddleware('admin'), getAnalyticsReport);
 router.get('/leads', authMiddleware, roleMiddleware('admin'), getLeadAnalytics);
 router.get('/leads/summary', authMiddleware, roleMiddleware('admin'), trackingRateLimit, getLeadAiSummary);

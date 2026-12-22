@@ -153,7 +153,9 @@ export function ServiceCard({ service, onDeleted, onEdit }) {
           {service.basePrice != null && (
             <p className="shrink-0 text-right text-lg font-extrabold text-blue-800">
               ₹{service.basePrice}
-              <span className="block text-[11px] font-medium text-slate-400">starting price</span>
+              {service.originalPrice > service.basePrice && <span className="ml-1 text-xs font-medium text-slate-400 line-through">₹{service.originalPrice}</span>}
+              <span className="block text-[11px] font-medium text-slate-400">{service.priceType === 'Fixed' ? 'fixed price' : service.priceType === 'Inspection' ? 'inspection charge' : 'starting price'}</span>
+              {service.discountPercent > 0 && <span className="mt-1 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">{service.discountPercent}% off</span>}
             </p>
           )}
         </div>
@@ -167,6 +169,9 @@ export function ServiceCard({ service, onDeleted, onEdit }) {
         <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
           <Link to={`/services/${service._id}`} className="inline-flex items-center gap-2 text-sm font-bold text-blue-700 hover:text-blue-900">
             View details <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+          <Link to="/booking" state={{ serviceId: service._id }} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-800">
+            Book now
           </Link>
           <ServiceCardMenu service={service} onDeleted={onDeleted} onEdit={onEdit} />
         </div>

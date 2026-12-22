@@ -56,18 +56,32 @@ const bookingSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
+    inspectionCharge: { type: Number, min: 0, default: 0 },
     discount: {
       type: Number,
       default: 0,
     },
+    membershipSubscriptionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Subscription', default: null },
     finalAmount: {
       type: Number,
       required: true,
     },
+    commissionRate: { type: Number, min: 0, max: 100, default: 10 },
+    reminder24hSentAt: Date,
+    reminder2hSentAt: Date,
+    quotationHistory: [{
+      amount: { type: Number, min: 0, required: true },
+      note: { type: String, trim: true, maxlength: 2000, default: '' },
+      submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Provider', required: true },
+      submittedAt: { type: Date, default: Date.now },
+      status: { type: String, enum: ['Pending', 'Accepted', 'Rejected'], default: 'Pending' },
+      respondedAt: Date,
+    }],
+    approvedQuotationAmount: { type: Number, min: 0, default: null },
     instructions: String,
     status: {
       type: String,
-      enum: ['Pending', 'Confirmed', 'Provider Assigned', 'On The Way', 'Service Started', 'Completed', 'Cancelled'],
+      enum: ['Pending', 'Accepted', 'Confirmed', 'Rejected', 'Provider Assigned', 'On The Way', 'Service Started', 'Completed', 'Cancelled'],
       default: 'Pending',
     },
     activeSlot: { type: Boolean, default: true },
@@ -112,5 +126,7 @@ bookingSchema.index(
   { unique: true, partialFilterExpression: { slotReserved: true }, name: 'unique_reserved_provider_slot' }
 );
 bookingSchema.index({ eligibleProviderIds: 1, status: 1 });
+bookingSchema.index({ status: 1, createdAt: 1, activeSlot: 1 }, { name: 'pending_booking_expiry' });
+bookingSchema.index({ status: 1, date: 1, timeSlot: 1 }, { name: 'booking_reminder_scan' });
 
 export default mongoose.model('Booking', bookingSchema);

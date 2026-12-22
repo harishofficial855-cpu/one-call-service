@@ -33,6 +33,8 @@ const DoctorDashboard = lazy(() => import('./pages/DoctorDashboard'));
 
 const CustomerDashboard = lazy(() => import('./pages/CustomerDashboard'));
 const MyBookings = lazy(() => import('./pages/MyBookings'));
+const Memberships = lazy(() => import('./pages/Memberships'));
+const ComplaintCenter = lazy(() => import('./pages/ComplaintCenter'));
 const Booking = lazy(() => import('./pages/Booking'));
 const BookingConfirmation = lazy(() => import('./pages/BookingConfirmation'));
 const Notifications = lazy(() => import('./pages/Notifications'));
@@ -160,6 +162,8 @@ function AppLayout({ user }) {
               {/* Customer */}
               <Route path="/dashboard" element={<ProtectedRoute requiredRole="customer"><CustomerDashboard /></ProtectedRoute>} />
               <Route path="/my-bookings" element={<ProtectedRoute requiredRole="customer"><MyBookings /></ProtectedRoute>} />
+              <Route path="/memberships" element={<ProtectedRoute requiredRole="customer"><Memberships /></ProtectedRoute>} />
+              <Route path="/complaints" element={<ProtectedRoute><ComplaintCenter /></ProtectedRoute>} />
 
               {/* Provider */}
               <Route path="/provider/dashboard" element={<ProtectedRoute requiredRole="provider"><ProviderDashboard /></ProtectedRoute>} />

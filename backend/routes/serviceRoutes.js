@@ -1,6 +1,6 @@
 import express from 'express';
 import {
-  getAllServices, getServiceById, createService,
+  getAllServices, getServiceById, getAdminServices, createService,
   updateService, deleteService, getServiceCategories,
 } from '../controllers/serviceController.js';
 import { authMiddleware, roleMiddleware } from '../middleware/auth.js';
@@ -8,6 +8,7 @@ import { authMiddleware, roleMiddleware } from '../middleware/auth.js';
 const router = express.Router();
 
 router.get('/categories', getServiceCategories);
+router.get('/admin', authMiddleware, roleMiddleware('admin'), getAdminServices);
 router.get('/', getAllServices);
 router.get('/:id', getServiceById);
 

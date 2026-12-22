@@ -2,10 +2,17 @@ import Service, { SERVICE_CATEGORIES } from '../models/Service.js';
 import User from '../models/User.js';
 import { getServiceReviewStats } from '../services/reviewStats.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import ServiceCategory from '../models/ServiceCategory.js';
 
 export const getAllServices = asyncHandler(async (req, res) => {
   const { category, search, location } = req.query;
+  const disabledCategories = await ServiceCategory.find({ isActive: false }).select('name').lean();
+  const disabledNames = disabledCategories.map(({ name }) => name);
+  if (category && disabledNames.includes(category)) {
+    return res.status(200).json({ success: true, count: 0, services: [] });
+  }
   const filter = { isActive: true };
+  if (!category && disabledNames.length) filter.category = { $nin: disabledNames };
 
   if (category) filter.category = category;
 
@@ -37,13 +44,21 @@ export const getAllServices = asyncHandler(async (req, res) => {
 });
 
 export const getServiceById = asyncHandler(async (req, res) => {
-  const service = await Service.findById(req.params.id).lean();
+  const service = await Service.findOne({ _id: req.params.id, isActive: true }).lean();
   if (!service) return res.status(404).json({ success: false, message: 'Service not found' });
+  if (await ServiceCategory.exists({ name: service.category, isActive: false })) {
+    return res.status(404).json({ success: false, message: 'Service not found' });
+  }
   const stats = await getServiceReviewStats([service._id]);
   res.status(200).json({
     success: true,
     service: { ...service, ...(stats.get(String(service._id)) || { rating: 0, reviewCount: 0 }) },
   });
+});
+
+export const getAdminServices = asyncHandler(async (req, res) => {
+  const services = await Service.find().sort({ category: 1, name: 1 }).lean();
+  res.status(200).json({ success: true, count: services.length, services });
 });
 
 // Public registration — any authenticated user (provider) or admin can create
@@ -52,6 +67,8 @@ export const createService = asyncHandler(async (req, res) => {
     name, category, description, basePrice, image, estimatedTime, isActive,
     providerName, phone, experience, serviceLocation, address,
     availableTime, profilePhoto,
+    originalPrice, discountPercent, priceType, inspectionCharge, durationMinutes,
+    commissionPercent,
     // legacy admin fields
     subservices,
   } = req.body;
@@ -69,7 +86,10 @@ export const createService = asyncHandler(async (req, res) => {
       return res.status(403).json({ success: false, message: 'Provider account must be approved before publishing services' });
     }
   }
-  if (!SERVICE_CATEGORIES.includes(category)) {
+  const dynamicCategory = !SERVICE_CATEGORIES.includes(category) && typeof category === 'string'
+    ? await ServiceCategory.exists({ name: category.trim(), isActive: true })
+    : false;
+  if (!SERVICE_CATEGORIES.includes(category) && !dynamicCategory) {
     return res.status(400).json({ success: false, message: 'Invalid service category' });
   }
   if (phone && !/^[6-9]\d{9}$/.test(phone.replace(/\s/g, ''))) {
@@ -79,6 +99,12 @@ export const createService = asyncHandler(async (req, res) => {
   const service = await Service.create({
     name, category, description,
     basePrice: basePrice ? Number(basePrice) : 0,
+    originalPrice: originalPrice === undefined || originalPrice === '' ? null : Number(originalPrice),
+    discountPercent: discountPercent === undefined ? 0 : Number(discountPercent),
+    priceType: priceType || 'Starting',
+    inspectionCharge: inspectionCharge === undefined ? 0 : Number(inspectionCharge),
+    durationMinutes: durationMinutes === undefined ? 60 : Number(durationMinutes),
+    commissionPercent: commissionPercent === undefined ? 10 : Number(commissionPercent),
     image: image || profilePhoto || '',
     estimatedTime: estimatedTime || availableTime || '',
     providerName: providerName || '',
@@ -127,5 +153,16 @@ export const deleteService = asyncHandler(async (req, res) => {
 });
 
 export const getServiceCategories = asyncHandler(async (req, res) => {
-  res.status(200).json({ success: true, categories: SERVICE_CATEGORIES });
+  const [storedCategories, disabledCategories, serviceCategories] = await Promise.all([
+    ServiceCategory.find({ isActive: true }).select('name').lean(),
+    ServiceCategory.find({ isActive: false }).select('name').lean(),
+    Service.distinct('category', { isActive: true }),
+  ]);
+  const disabledNames = new Set(disabledCategories.map(({ name }) => name));
+  const categories = [...new Set([
+    ...SERVICE_CATEGORIES,
+    ...storedCategories.map(({ name }) => name),
+    ...serviceCategories,
+  ])].filter((name) => !disabledNames.has(name)).sort((a, b) => a.localeCompare(b));
+  res.status(200).json({ success: true, categories });
 });

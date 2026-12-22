@@ -7,7 +7,10 @@ const LOCAL_ORIGINS = [
   'http://127.0.0.1:3000',
 ];
 
-const PRODUCTION_ORIGINS = ['https://one-call-service-d3r2.vercel.app'];
+const APPROVED_ORIGINS = [
+  'https://one-call-service-d3r2.vercel.app',
+  'https://one-call-service-d3r2-8mgaz0y2n-one-call-service.vercel.app',
+];
 
 const normalizeOrigin = (value) => {
   try {
@@ -37,7 +40,7 @@ export const getAllowedOrigins = ({
   frontendUrls = process.env.FRONTEND_URLS,
 } = {}) => {
   return new Set([
-    ...PRODUCTION_ORIGINS,
+    ...APPROVED_ORIGINS,
     ...LOCAL_ORIGINS,
     ...configuredOrigins(frontendUrl, frontendUrls),
   ]);

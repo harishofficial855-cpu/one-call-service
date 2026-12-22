@@ -1,13 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../services/api';
 
-const SERVICE_CATEGORIES = [
-  'Haircut', 'Women Haircut', 'Plumber', 'Electrician', 'Water Tank Cleaning',
-  'House Cleaning', 'Painting Service', 'Electronics Repair Service', 'Home Construction',
-  'Chef', 'Security', 'Water Can', 'Tent Service', 'Goat Cutter', 'Chicken Cutter',
-  'Yoga & Diet Teacher', 'Nurse', 'Physiotherapy', 'Food Diet Teacher', 'Caretaker', 'Other',
-];
 const INITIAL = {
   firstName: '', lastName: '', phone: '', email: '', serviceCategory: '',
   experience: '', location: '', description: '', password: '', confirmPassword: '',
@@ -17,6 +11,14 @@ export default function ProviderRegistration() {
   const [form, setForm] = useState(INITIAL);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [categories, setCategories] = useState([]);
+  useEffect(() => {
+    let active = true;
+    api.get('/services/categories')
+      .then(({ data }) => { if (active) setCategories(data.categories || []); })
+      .catch(() => { if (active) setError('Service categories could not be loaded. Please try again.'); });
+    return () => { active = false; };
+  }, []);
   const update = (event) => setForm((current) => ({ ...current, [event.target.name]: event.target.value }));
 
   const submit = async (event) => {
@@ -53,7 +55,7 @@ export default function ProviderRegistration() {
             Service Category
             <select name="serviceCategory" value={form.serviceCategory} onChange={update} required className="input-field mt-1.5">
               <option value="">Select a category</option>
-              {SERVICE_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
+              {categories.map((category) => <option key={category}>{category}</option>)}
             </select>
           </label>
           <Field label="Experience" name="experience" value={form.experience} onChange={update} placeholder="e.g. 3 years" />

@@ -186,10 +186,30 @@ schemas. If a database already contains duplicate active customer slots,
 reserved provider slots, or multiple reviews per booking, resolve those records
 before enabling the new indexes.
 
-Online payments for customer service bookings are intentionally unavailable
-until a separate verified payment provider flow is configured. Cash on Service
-remains pending until an administrator records collection; client requests
-cannot mark a booking paid.
+Customer service and membership checkout use Cashfree order sessions. Set
+`CASHFREE_SERVICE_RETURN_URL` and `CASHFREE_MEMBERSHIP_RETURN_URL` to HTTPS
+frontend routes, and keep `CASHFREE_EASY_SPLIT_ENABLED=false` until Cashfree has
+enabled Easy Split for the merchant account and vendor KYC has been approved.
+Each approved provider must submit payout and identity details from the provider
+dashboard before vendor onboarding. Online service checkout is available only
+after a provider accepts the booking and the vendor is active. Payment status is
+updated only after a signed Cashfree webhook and a server-side order lookup
+confirm the INR amount. Easy Split attempts are delayed for two minutes after
+payment confirmation and retried with persisted idempotency keys.
+
+Inspection-priced services allow the assigned provider to send a quotation;
+customers must accept it before online checkout. Membership plans and discounts
+are managed in the admin dashboard and are applied during booking creation with
+an atomic usage counter. Pending booking requests expire after
+`BOOKING_REQUEST_EXPIRY_MINUTES` (default 30), and appointment reminders are
+persisted before notification delivery.
+
+Cashfree sandbox, merchant Easy Split enablement, vendor KYC, webhook delivery,
+refund settlement, and MongoDB Atlas transaction behavior have not been
+production-verified by the repository test suite. Use sandbox credentials and
+an Atlas replica set to complete end-to-end verification before production
+payments. Cash on Service remains pending until collection is recorded by an
+authorized administrator; client requests cannot mark a booking paid.
 
 ## 📱 Features Implemented
 
@@ -272,13 +292,14 @@ generic to reduce account enumeration. Passwords must be 12–128 characters. Do
 not log or share reset codes, passwords, or database credential records.
 
 To test locally, run the backend with a reachable MongoDB database and valid
-SMTP settings, then run the frontend with `VITE_API_URL=http://localhost:5000/api`.
+Resend SDK settings, then run the frontend with `VITE_API_URL=http://localhost:5000/api`.
 Open `http://localhost:5173/admin`, select **Forgot Password?**, request a code
 for `ADMIN_EMAIL`, and complete the email/code/new-password form. Verify that
 the new password signs in and the previous password no longer does. Also check
 that a wrong code is rejected and five failed code attempts invalidate that
-code. On Render, set the SMTP variables only in the backend environment and
-redeploy; on Vercel, keep only frontend variables such as `VITE_API_URL`.
+code. On Render, set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` only in the backend
+environment and redeploy; on Vercel, keep only frontend variables such as
+`VITE_API_URL`.
 Confirm actual message delivery using the configured provider before relying
 on password reset in production.
 
@@ -480,10 +501,9 @@ them.
    `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`,
    `FRONTEND_URL=https://one-call-service-d3r2.vercel.app` (the exact Vercel
    production origin), optional `FRONTEND_URLS` (comma-separated approved
-   preview origins), and
-   `NODE_ENV=production` in the Render environment. Use your mail provider's
-   approved SMTP credentials; never use a personal account password where an
-   app password or service credential is supported.
+   preview origins),    and
+   `NODE_ENV=production` in the Render environment. Use the Resend API key and
+   a sender address on a verified domain; never use a personal account password.
    Do not run the destructive seed script against production.
 3. Deploy and verify `GET /api/health`, then visit `/admin` and verify the
    admin login and analytics report. To verify email reset, request a code

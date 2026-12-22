@@ -12,15 +12,21 @@ import ServiceBranchesPanel from '../components/ServiceBranchesPanel';
 import AdminMediaManager from '../components/AdminMediaManager';
 import AdminReviewModeration from '../components/AdminReviewModeration';
 import AdminCategoryLandings from '../components/AdminCategoryLandings';
+import AdminMemberships from '../components/AdminMemberships';
+import AdminComplaints from '../components/AdminComplaints';
 
-const EMPTY_FORM = { name: '', category: '', description: '', basePrice: '', estimatedTime: '', isActive: true };
-const CATEGORIES = ['Haircut', 'Women Haircut', 'Plumber', 'Electrician', 'Water Tank Cleaning', 'House Cleaning', 'Painting Service', 'Electronics Repair Service', 'Home Construction', 'Reels / Event Video Shoot', 'Chef', 'Security', 'Water Can', 'Tent Service', 'Goat Cutter', 'Chicken Cutter', 'Yoga & Diet Teacher', 'Nurse', 'Physiotherapy', 'Food Diet Teacher', 'Caretaker', 'Other'];
+const EMPTY_FORM = { name: '', category: '', description: '', basePrice: '', originalPrice: '', discountPercent: 0, priceType: 'Starting', inspectionCharge: 0, durationMinutes: 60, image: '', estimatedTime: '', isActive: true };
+const CATEGORIES = ['Haircut', 'Women Haircut', 'Plumber', 'Electrician', 'Electrical Services', 'Water Tank Cleaning', 'House Cleaning', 'Painting Service', 'Electronics Repair Service', 'Home Construction', 'Reels / Event Video Shoot', 'Chef', 'Security', 'Water Can', 'Tent Service', 'Goat Cutter', 'Chicken Cutter', 'Yoga & Diet Teacher', 'Nurse', 'Physiotherapy', 'Food Diet Teacher', 'Caretaker', 'Other'];
 
 export default function AdminDashboard() {
   const logout = useAuthStore((state) => state.logout);
   const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [services, setServices] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [categoryForm, setCategoryForm] = useState({ name: '', description: '' });
+  const [categoryEditId, setCategoryEditId] = useState('');
+  const [categorySaving, setCategorySaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('stats');
   const [analytics, setAnalytics] = useState(null);
@@ -34,11 +40,17 @@ export default function AdminDashboard() {
   const [editId, setEditId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [bookings, setBookings] = useState([]);
+  const [commissions, setCommissions] = useState([]);
+  const [providerAvailability, setProviderAvailability] = useState([]);
+  const [operationsError, setOperationsError] = useState('');
+  const [operationsLoading, setOperationsLoading] = useState(false);
 
   useEffect(() => {
     Promise.all([
       api.get('/admin/stats').then(r => setStats(r.data.stats)).catch(() => {}),
-      api.get('/services').then(r => setServices(r.data.services || [])).catch(() => {}),
+      api.get('/services/admin').then(r => setServices(r.data.services || [])).catch(() => {}),
+      api.get('/admin/categories').then(r => setCategories(r.data.categories || [])).catch(() => {}),
     ]).finally(() => setLoading(false));
   }, []);
 
@@ -64,8 +76,29 @@ export default function AdminDashboard() {
     return () => { isCurrentRequest = false; };
   }, [activeTab, analyticsFrom, analyticsTo]);
 
+  useEffect(() => {
+    const endpoints = {
+      bookings: ['/bookings', 'bookings', setBookings],
+      commissions: ['/admin/commissions', 'commissions', setCommissions],
+      providerAvailability: ['/admin/provider-availability', 'availability', setProviderAvailability],
+    };
+    const selected = endpoints[activeTab];
+    if (!selected) return undefined;
+    let active = true;
+    setOperationsLoading(true);
+    setOperationsError('');
+    api.get(selected[0]).then(({ data }) => {
+      if (active) selected[2](data[selected[1]] || []);
+    }).catch((error) => {
+      if (active) setOperationsError(error.response?.data?.message || 'Admin data could not be loaded.');
+    }).finally(() => {
+      if (active) setOperationsLoading(false);
+    });
+    return () => { active = false; };
+  }, [activeTab]);
+
   const openAdd = () => { setForm(EMPTY_FORM); setEditId(null); setModal('add'); };
-  const openEdit = (s) => { setForm({ name: s.name, category: s.category, description: s.description, basePrice: s.basePrice, estimatedTime: s.estimatedTime || '', isActive: s.isActive !== false }); setEditId(s._id); setModal('edit'); };
+  const openEdit = (s) => { setForm({ name: s.name, category: s.category, description: s.description, basePrice: s.basePrice, originalPrice: s.originalPrice || '', discountPercent: s.discountPercent || 0, priceType: s.priceType || 'Starting', inspectionCharge: s.inspectionCharge || 0, durationMinutes: s.durationMinutes || 60, image: s.image || '', estimatedTime: s.estimatedTime || '', isActive: s.isActive !== false }); setEditId(s._id); setModal('edit'); };
   const closeModal = () => { setModal(null); setEditId(null); };
 
   const handleSave = async (e) => {
@@ -97,7 +130,47 @@ export default function AdminDashboard() {
     }
   };
 
-  const tabs = ['stats', 'services', 'categoryLandings', 'media', 'reviews', 'providers', 'branches', 'registrations', 'analytics', 'leads', 'hospitalRequests', 'hospitalProviders'];
+  const saveCategory = async (event) => {
+    event.preventDefault();
+    setCategorySaving(true);
+    setOperationsError('');
+    setOperationsError('');
+    try {
+      const { data } = categoryEditId
+        ? await api.put(`/admin/categories/${categoryEditId}`, categoryForm)
+        : await api.post('/admin/categories', categoryForm);
+      setCategories((current) => categoryEditId
+        ? current.map((category) => category._id === categoryEditId ? data.category : category)
+        : [...current, data.category].sort((a, b) => a.name.localeCompare(b.name)));
+      setCategoryForm({ name: '', description: '' });
+      setCategoryEditId('');
+    } catch (error) {
+      setOperationsError(error.response?.data?.message || 'Category could not be saved.');
+    } finally {
+      setCategorySaving(false);
+    }
+  };
+
+  const toggleCategory = async (category) => {
+    try {
+      const { data } = await api.put(`/admin/categories/${category._id}`, { isActive: !category.isActive });
+      setCategories((current) => current.map((item) => item._id === category._id ? data.category : item));
+    } catch (error) {
+      setOperationsError(error.response?.data?.message || 'Category could not be updated.');
+    }
+  };
+
+  const removeCategory = async (category) => {
+    if (!window.confirm(`Delete "${category.name}"? Categories already used by services or providers cannot be deleted.`)) return;
+    try {
+      await api.delete(`/admin/categories/${category._id}`);
+      setCategories((current) => current.filter((item) => item._id !== category._id));
+    } catch (error) {
+      setOperationsError(error.response?.data?.message || 'Category could not be deleted.');
+    }
+  };
+
+  const tabs = ['stats', 'services', 'categories', 'bookings', 'commissions', 'providerAvailability', 'memberships', 'complaints', 'categoryLandings', 'media', 'reviews', 'providers', 'branches', 'registrations', 'analytics', 'leads', 'hospitalRequests', 'hospitalProviders'];
   const dailyRows = (analytics?.dailyTotals || []).reduce((rows, event) => {
     const row = rows.get(event.date) || { date: event.date, total: 0, pageViews: 0, calls: 0, whatsapp: 0 };
     row.total += event.count;
@@ -141,7 +214,7 @@ export default function AdminDashboard() {
               className={`px-6 py-2.5 rounded-lg font-semibold text-sm capitalize transition-all ${
                 activeTab === tab ? 'bg-amber-500 text-white shadow-lg' : 'text-slate-400 hover:text-white'
               }`}>
-              {tab === 'stats' ? 'Dashboard' : tab === 'services' ? 'Manage Services' : tab === 'categoryLandings' ? 'Category Pages' : tab === 'media' ? 'Media' : tab === 'reviews' ? 'Reviews' : tab === 'providers' ? 'Service Providers' : tab === 'branches' ? 'Service Areas' : tab === 'hospitalRequests' ? 'Hospital Requests' : tab === 'hospitalProviders' ? 'Hospital Providers' : tab === 'leads' ? 'AI SMART LEAD ANALYTICS' : tab === 'registrations' ? 'Registrations' : 'Analytics'}
+              {tab === 'stats' ? 'Dashboard' : tab === 'services' ? 'Manage Services' : tab === 'categories' ? 'Categories' : tab === 'bookings' ? 'Bookings' : tab === 'commissions' ? 'Commissions' : tab === 'providerAvailability' ? 'Provider Availability' : tab === 'memberships' ? 'Memberships' : tab === 'complaints' ? 'Complaints' : tab === 'categoryLandings' ? 'Category Pages' : tab === 'media' ? 'Media' : tab === 'reviews' ? 'Reviews' : tab === 'providers' ? 'Service Providers' : tab === 'branches' ? 'Service Areas' : tab === 'hospitalRequests' ? 'Hospital Requests' : tab === 'hospitalProviders' ? 'Hospital Providers' : tab === 'leads' ? 'AI SMART LEAD ANALYTICS' : tab === 'registrations' ? 'Registrations' : 'Analytics'}
             </button>
           ))}
         </div>
@@ -152,10 +225,12 @@ export default function AdminDashboard() {
             <>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
                 {[
-                  { label: 'Customers', value: stats.customerCount || 0, color: 'text-blue-400' },
-                  { label: 'Providers', value: stats.providerCount || 0, color: 'text-green-400' },
+                  { label: 'Customers', value: stats.totalCustomers || 0, color: 'text-blue-400' },
+                  { label: 'Providers', value: stats.totalProviders || 0, color: 'text-green-400' },
                   { label: 'Bookings', value: stats.totalBookings || 0, color: 'text-amber-400' },
                   { label: 'Revenue', value: `₹${stats.totalRevenue || 0}`, color: 'text-purple-400' },
+                  { label: 'Commission', value: `₹${stats.totalPlatformCommission || 0}`, color: 'text-amber-300' },
+                  { label: 'Provider Earnings', value: `₹${stats.totalProviderEarnings || 0}`, color: 'text-green-400' },
                 ].map(({ label, value, color }) => (
                   <div key={label} className="card-shadow p-6">
                     <p className="text-slate-400 text-sm mb-1">{label}</p>
@@ -179,6 +254,109 @@ export default function AdminDashboard() {
               )}
             </>
           ) : <p className="text-red-400">Error loading dashboard</p>
+        )}
+
+        {activeTab === 'categories' && (
+          <section className="space-y-6">
+            {operationsError && <p role="alert" className="rounded-lg bg-red-500/10 p-3 text-sm text-red-300">{operationsError}</p>}
+            <form onSubmit={saveCategory} className="card-shadow grid gap-3 p-5 sm:grid-cols-[1fr_2fr_auto]">
+              <label className="text-sm font-semibold text-slate-300">
+                Category name
+                <input required minLength={2} maxLength={80} value={categoryForm.name} onChange={(event) => setCategoryForm((current) => ({ ...current, name: event.target.value }))} className="input-field mt-1" />
+              </label>
+              <label className="text-sm font-semibold text-slate-300">
+                Description
+                <input maxLength={500} value={categoryForm.description} onChange={(event) => setCategoryForm((current) => ({ ...current, description: event.target.value }))} className="input-field mt-1" />
+              </label>
+              <div className="flex items-end gap-2">
+                <button type="submit" disabled={categorySaving} className="btn-primary py-2">{categorySaving ? 'Saving...' : categoryEditId ? 'Save changes' : 'Add category'}</button>
+                {categoryEditId && <button type="button" onClick={() => { setCategoryEditId(''); setCategoryForm({ name: '', description: '' }); }} className="btn-secondary py-2">Cancel</button>}
+              </div>
+            </form>
+            <div className="card-shadow overflow-x-auto p-5">
+              <table className="w-full min-w-[560px] text-left text-sm">
+                <thead className="border-b border-slate-700 text-xs uppercase text-slate-400"><tr>{['Category', 'Description', 'Status', 'Actions'].map((head) => <th key={head} className="py-3 pr-4">{head}</th>)}</tr></thead>
+                <tbody className="divide-y divide-slate-700/50 text-slate-200">
+                  {categories.map((category) => <tr key={category._id}>
+                    <td className="py-3 pr-4 font-semibold">{category.name}</td>
+                    <td className="py-3 pr-4">{category.description || '—'}</td>
+                    <td className="py-3 pr-4">{category.isActive ? 'Active' : 'Disabled'}</td>
+                    <td className="py-3 pr-4">
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => { setCategoryEditId(category._id); setCategoryForm({ name: category.name, description: category.description || '' }); }} className="text-blue-300 underline">Edit</button>
+                        <button type="button" onClick={() => toggleCategory(category)} className="text-amber-300 underline">{category.isActive ? 'Disable' : 'Enable'}</button>
+                        <button type="button" onClick={() => removeCategory(category)} className="text-red-300 underline">Delete</button>
+                      </div>
+                    </td>
+                  </tr>)}
+                  {!categories.length && <tr><td colSpan="4" className="py-8 text-center text-slate-400">No custom categories yet. Existing categories remain available.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {['bookings', 'commissions', 'providerAvailability'].includes(activeTab) && (
+          <section className="card-shadow overflow-x-auto p-5">
+            {operationsError && <p role="alert" className="mb-4 text-sm text-red-300">{operationsError}</p>}
+            {operationsLoading ? <p className="py-8 text-slate-300">Loading records...</p> : activeTab === 'bookings' ? (
+              <>
+                <h2 className="mb-4 text-lg font-bold text-white">All bookings</h2>
+                <table className="w-full min-w-[760px] text-left text-sm">
+                  <thead className="border-b border-slate-700 text-xs uppercase text-slate-400"><tr>{['Booking ID', 'Customer', 'Service', 'Date / time', 'Amount', 'Status'].map((head) => <th key={head} className="py-3 pr-4">{head}</th>)}</tr></thead>
+                  <tbody className="divide-y divide-slate-700/50 text-slate-200">
+                    {bookings.map((booking) => <tr key={booking._id}>
+                      <td className="py-3 pr-4">{booking.bookingId}</td>
+                      <td className="py-3 pr-4">{booking.customerId?.name || booking.customerDetails?.fullName || '—'}</td>
+                      <td className="py-3 pr-4">{booking.serviceName || booking.serviceId?.name || '—'}</td>
+                      <td className="py-3 pr-4">{booking.date ? new Date(booking.date).toLocaleDateString() : '—'} {booking.timeSlot}</td>
+                      <td className="py-3 pr-4">₹{booking.finalAmount ?? '—'}</td>
+                      <td className="py-3 pr-4">{booking.status}</td>
+                    </tr>)}
+                    {!bookings.length && <tr><td colSpan="6" className="py-8 text-center text-slate-400">No bookings found.</td></tr>}
+                  </tbody>
+                </table>
+              </>
+            ) : activeTab === 'commissions' ? (
+              <>
+                <h2 className="mb-4 text-lg font-bold text-white">Commission and provider earnings</h2>
+                <table className="w-full min-w-[760px] text-left text-sm">
+                  <thead className="border-b border-slate-700 text-xs uppercase text-slate-400"><tr>{['Booking ID', 'Provider', 'Amount', 'Rate', 'Commission', 'Provider earnings', 'Settlement'].map((head) => <th key={head} className="py-3 pr-4">{head}</th>)}</tr></thead>
+                  <tbody className="divide-y divide-slate-700/50 text-slate-200">
+                    {commissions.map((entry) => <tr key={entry._id}>
+                      <td className="py-3 pr-4">{entry.bookingId?.bookingId || '—'}</td>
+                      <td className="py-3 pr-4">{entry.providerId?.userId?.name || '—'}</td>
+                      <td className="py-3 pr-4">₹{entry.bookingAmount}</td>
+                      <td className="py-3 pr-4">{entry.commissionRate}%</td>
+                      <td className="py-3 pr-4">₹{entry.platformCommission}</td>
+                      <td className="py-3 pr-4">₹{entry.providerEarnings}</td>
+                      <td className="py-3 pr-4">{entry.settlementStatus}</td>
+                    </tr>)}
+                    {!commissions.length && <tr><td colSpan="7" className="py-8 text-center text-slate-400">No completed-service commissions recorded yet.</td></tr>}
+                  </tbody>
+                </table>
+              </>
+            ) : (
+              <>
+                <h2 className="mb-4 text-lg font-bold text-white">Provider weekly availability (Asia/Kolkata)</h2>
+                <table className="w-full min-w-[760px] text-left text-sm">
+                  <thead className="border-b border-slate-700 text-xs uppercase text-slate-400"><tr>{['Provider', 'Category', 'Location', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((head) => <th key={head} className="py-3 pr-4">{head}</th>)}</tr></thead>
+                  <tbody className="divide-y divide-slate-700/50 text-slate-200">
+                    {providerAvailability.map((entry) => <tr key={entry._id}>
+                      <td className="py-3 pr-4">{entry.providerId?.userId?.name || '—'}</td>
+                      <td className="py-3 pr-4">{entry.providerId?.serviceCategory || '—'}</td>
+                      <td className="py-3 pr-4">{entry.providerId?.location || '—'}</td>
+                      {['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'].map((day) => {
+                        const schedule = entry.schedule?.[day];
+                        return <td key={day} className="py-3 pr-4">{schedule?.available ? `${schedule.start}–${schedule.end}` : 'Unavailable'}</td>;
+                      })}
+                    </tr>)}
+                    {!providerAvailability.length && <tr><td colSpan="10" className="py-8 text-center text-slate-400">No providers have set weekly availability yet.</td></tr>}
+                  </tbody>
+                </table>
+              </>
+            )}
+          </section>
         )}
 
         {activeTab === 'analytics' && (
@@ -274,6 +452,8 @@ export default function AdminDashboard() {
         {activeTab === 'media' && <AdminMediaManager />}
         {activeTab === 'categoryLandings' && <AdminCategoryLandings />}
         {activeTab === 'reviews' && <AdminReviewModeration />}
+        {activeTab === 'memberships' && <AdminMemberships />}
+        {activeTab === 'complaints' && <AdminComplaints />}
         {activeTab === 'providers' && <AdminProviders />}
         {activeTab === 'leads' && <AdminLeadAnalytics />}
         {activeTab === 'registrations' && <AdminRegistrations />}
@@ -353,7 +533,7 @@ export default function AdminDashboard() {
                 <select value={form.category} onChange={e => setForm({ ...form, category: e.target.value })}
                   className="input-field" required>
                   <option value="">Select category</option>
-                  {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                  {[...new Set([...CATEGORIES, ...categories.map(({ name }) => name)])].map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
               <div>
@@ -370,6 +550,41 @@ export default function AdminDashboard() {
                   <input type="number" value={form.basePrice} onChange={e => setForm({ ...form, basePrice: e.target.value })}
                     className="input-field" placeholder="499" required min="0" />
                 </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">Original Price (₹)</label>
+                  <input type="number" value={form.originalPrice} onChange={e => setForm({ ...form, originalPrice: e.target.value })}
+                    className="input-field" placeholder="699" min="0" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">Price Type</label>
+                  <select value={form.priceType} onChange={e => setForm({ ...form, priceType: e.target.value })} className="input-field">
+                    <option value="Fixed">Fixed price</option>
+                    <option value="Starting">Starting price</option>
+                    <option value="Inspection">Inspection charge</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">Inspection Charge (₹)</label>
+                  <input type="number" value={form.inspectionCharge} onChange={e => setForm({ ...form, inspectionCharge: e.target.value })} className="input-field" min="0" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">Discount (%)</label>
+                  <input type="number" value={form.discountPercent} onChange={e => setForm({ ...form, discountPercent: e.target.value })} className="input-field" min="0" max="100" />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">Service Duration (minutes)</label>
+                  <input type="number" value={form.durationMinutes} onChange={e => setForm({ ...form, durationMinutes: e.target.value })} className="input-field" min="15" max="480" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-sm font-semibold text-slate-300 mb-1.5">Image URL</label>
+                <input value={form.image} onChange={e => setForm({ ...form, image: e.target.value })} className="input-field" placeholder="https://..." />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-slate-300 mb-1.5">Est. Time</label>
                   <input value={form.estimatedTime} onChange={e => setForm({ ...form, estimatedTime: e.target.value })}

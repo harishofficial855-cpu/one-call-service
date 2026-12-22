@@ -27,9 +27,11 @@ import hospitalRoutes from './routes/hospitalRoutes.js';
 import hospitalServiceProviderRoutes from './routes/hospitalServiceProviderRoutes.js';
 import doctorRoutes from './routes/doctorRoutes.js';
 import categoryLandingRoutes from './routes/categoryLandingRoutes.js';
+import membershipRoutes from './routes/membershipRoutes.js';
 import { validateJwtConfiguration } from './utils/jwt.js';
 import { initializeRealtime } from './services/realtime.js';
 import { ensureAdminCredential, getAdminEmail } from './services/adminBootstrap.js';
+import { startBookingJobs } from './services/bookingJobs.js';
 
 const backendDirectory = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(backendDirectory, '.env') });
@@ -49,7 +51,7 @@ initializeRealtime(httpServer);
 app.use(createCorsMiddleware());
 app.use(express.json({
   verify(req, res, buffer) {
-    if (req.path === '/api/payments/cashfree/provider-registration/webhook') {
+    if (req.path.startsWith('/api/payments/cashfree/')) {
       req.rawBody = Buffer.from(buffer);
     }
   },
@@ -76,6 +78,7 @@ app.use('/api/hospitals', hospitalRoutes);
 app.use('/api/doctors', doctorRoutes);
 app.use('/api/hospital-service-providers', hospitalServiceProviderRoutes);
 app.use('/api/category-landings', categoryLandingRoutes);
+app.use('/api/memberships', membershipRoutes);
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({ success: true, message: 'Server is running' });
@@ -97,6 +100,7 @@ const safeLogIdentifier = (value) => (
 
 connectDB()
   .then(async () => {
+    startBookingJobs();
     await ensureConfiguredServiceLocations();
     if (!getAdminEmail()) {
       console.error('✗ Admin bootstrap: ADMIN_EMAIL is missing or invalid.');

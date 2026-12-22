@@ -17,6 +17,8 @@ export default function Booking() {
   const [servicesError, setServicesError] = useState('');
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [availableSlots, setAvailableSlots] = useState([]);
+  const [slotsLoading, setSlotsLoading] = useState(false);
   const [formData, setFormData] = useState({
     serviceId: routeLocation.state?.serviceId || '',
     date: '',
@@ -55,6 +57,38 @@ export default function Booking() {
   const selectedService = services.find((service) => service._id === formData.serviceId);
 
   useEffect(() => {
+    if (!selectedService?._id || !formData.date || !formData.location.city || !formData.location.area || !formData.location.pincode) {
+      setAvailableSlots([]);
+      setFormData((current) => current.timeSlot ? { ...current, timeSlot: '' } : current);
+      return;
+    }
+    let active = true;
+    setSlotsLoading(true);
+    api.get('/providers/slots/available', {
+      params: {
+        serviceId: selectedService._id,
+        date: formData.date,
+        city: formData.location.city,
+        area: formData.location.area,
+        pincode: formData.location.pincode,
+      },
+    }).then(({ data }) => {
+      if (!active) return;
+      setAvailableSlots(data.slots || []);
+      setFormError('');
+      setFormData((current) => data.slots?.includes(current.timeSlot) ? current : { ...current, timeSlot: '' });
+    }).catch((error) => {
+      if (active) {
+        setAvailableSlots([]);
+        setFormError(error.response?.data?.message || 'Available time slots could not be loaded.');
+      }
+    }).finally(() => {
+      if (active) setSlotsLoading(false);
+    });
+    return () => { active = false; };
+  }, [selectedService?._id, formData.date, formData.location.city, formData.location.area, formData.location.pincode]);
+
+  useEffect(() => {
     if (servicesLoading || !formData.serviceId || services.some((service) => service._id === formData.serviceId)) return;
     setFormData((current) => ({ ...current, serviceId: '' }));
     setFormError('The selected service is no longer available. Please choose an available listing.');
@@ -81,6 +115,10 @@ export default function Booking() {
       return;
     }
     if (step === 2) {
+      if (!formData.location.area.trim() || !formData.location.city.trim() || !/^[0-9]{4,10}$/.test(formData.location.pincode)) {
+        setFormError('Enter your area, city, and a valid pincode to find nearby availability.');
+        return;
+      }
       if (!formData.date || !formData.timeSlot) {
         setFormError('Choose a preferred date and time to continue.');
         return;
@@ -220,7 +258,21 @@ export default function Booking() {
               {step === 2 && (
                 <div>
                   <h2 className="text-xl font-extrabold text-slate-900">Choose date and time</h2>
-                  <p className="mb-5 mt-1 text-sm text-slate-500">Select when you would like the service.</p>
+                  <p className="mb-5 mt-1 text-sm text-slate-500">Enter your service area so we can show real provider availability, then choose a date and time.</p>
+                  <div className="mb-5 grid gap-4 sm:grid-cols-3">
+                    <label>
+                      <span className="mb-2 block text-sm font-semibold text-slate-700">Area</span>
+                      <input type="text" name="location.area" value={formData.location.area} onChange={handleChange} className="input-field" required />
+                    </label>
+                    <label>
+                      <span className="mb-2 block text-sm font-semibold text-slate-700">City</span>
+                      <input type="text" name="location.city" value={formData.location.city} onChange={handleChange} className="input-field" required />
+                    </label>
+                    <label>
+                      <span className="mb-2 block text-sm font-semibold text-slate-700">Pincode</span>
+                      <input type="text" name="location.pincode" value={formData.location.pincode} onChange={handleChange} inputMode="numeric" className="input-field" required />
+                    </label>
+                  </div>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <label>
                       <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700"><CalendarDays className="h-4 w-4 text-blue-600" /> Preferred date</span>
@@ -228,7 +280,12 @@ export default function Booking() {
                     </label>
                     <label>
                       <span className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700"><Clock3 className="h-4 w-4 text-blue-600" /> Preferred time</span>
-                      <input type="time" name="timeSlot" value={formData.timeSlot} onChange={handleChange} className="input-field" required />
+                      <select name="timeSlot" value={formData.timeSlot} onChange={handleChange} className="input-field" required disabled={!formData.date || slotsLoading || availableSlots.length === 0}>
+                        <option value="">
+                          {!formData.date ? 'Choose a date first' : slotsLoading ? 'Loading real availability…' : availableSlots.length ? 'Choose an available slot' : 'No available slots'}
+                        </option>
+                        {availableSlots.map((slot) => <option key={slot} value={slot}>{slot}</option>)}
+                      </select>
                     </label>
                   </div>
                   {selectedService?.availableTime && <p className="mt-4 text-sm text-slate-600">Provider availability: {selectedService.availableTime}</p>}
@@ -307,6 +364,8 @@ export default function Booking() {
                 <p className="mt-1 text-sm text-slate-500">{selectedService.category}</p>
                 <div className="mt-4 space-y-3 border-t border-slate-100 pt-4 text-sm">
                   <div className="flex justify-between gap-3"><span className="text-slate-500">Starting price</span><span className="font-bold text-slate-900">₹{selectedService.basePrice}</span></div>
+                  {selectedService.originalPrice && <div className="flex justify-between gap-3"><span className="text-slate-500">Original price</span><span className="text-slate-500 line-through">₹{selectedService.originalPrice}</span></div>}
+                  {selectedService.priceType === 'Inspection' && <p className="text-xs text-amber-700">Final price depends on on-site inspection. Inspection charge: ₹{selectedService.inspectionCharge || 0}.</p>}
                   {formData.date && <div className="flex justify-between gap-3"><span className="text-slate-500">Preferred date</span><span className="font-medium text-slate-800">{formData.date}</span></div>}
                   {formData.timeSlot && <div className="flex justify-between gap-3"><span className="text-slate-500">Preferred time</span><span className="font-medium text-slate-800">{formData.timeSlot}</span></div>}
                 </div>

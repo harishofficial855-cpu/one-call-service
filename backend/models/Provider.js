@@ -24,7 +24,8 @@ const providerSchema = new mongoose.Schema(
     },
     serviceCategory: {
       type: String,
-      enum: PROVIDER_SERVICE_CATEGORIES,
+      trim: true,
+      maxlength: 80,
       required: true,
     },
     experience: String,
@@ -72,6 +73,14 @@ const providerSchema = new mongoose.Schema(
       default: 'NotRequired',
     },
     registrationPaidAt: Date,
+    cashfreeVendorId: { type: String, trim: true, default: '' },
+    cashfreeVendorStatus: {
+      type: String,
+      enum: ['NotConfigured', 'Pending', 'Active', 'Rejected', 'Blocked'],
+      default: 'NotConfigured',
+    },
+    cashfreeVendorIdempotencyKey: { type: String, select: false },
+    cashfreeVendorUpdatedAt: Date,
     isActive: {
       type: Boolean,
       default: true,
@@ -80,11 +89,14 @@ const providerSchema = new mongoose.Schema(
       accountNumber: String,
       ifsc: String,
       accountHolderName: String,
+      upiVpa: String,
     },
     documents: {
       aadhar: String,
       pan: String,
       license: String,
+      passport: String,
+      voterId: String,
     },
     createdAt: {
       type: Date,

@@ -16,6 +16,7 @@ import {
 } from '../services/cashfree.js';
 import { isProviderRegistrationPaymentSatisfied } from '../services/providerPaymentEligibility.js';
 import { createProviderRegistrationPayment } from '../services/providerRegistrationPayment.js';
+import ServiceCategory from '../models/ServiceCategory.js';
 
 const googleOAuthClient = new OAuth2Client();
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -195,7 +196,10 @@ export const registerProvider = asyncHandler(async (req, res) => {
   ) {
     return res.status(400).json({ success: false, message: 'Provider registration fields exceed their allowed lengths' });
   }
-  if (!SERVICE_CATEGORIES.includes(serviceCategory) && !PROVIDER_SERVICE_CATEGORIES.includes(serviceCategory)) {
+  const dynamicCategory = SERVICE_CATEGORIES.includes(serviceCategory) || PROVIDER_SERVICE_CATEGORIES.includes(serviceCategory)
+    ? false
+    : await ServiceCategory.exists({ name: serviceCategory.trim(), isActive: true });
+  if (!SERVICE_CATEGORIES.includes(serviceCategory) && !PROVIDER_SERVICE_CATEGORIES.includes(serviceCategory) && !dynamicCategory) {
     return res.status(400).json({ success: false, message: 'Select a valid service category' });
   }
   if (password.length < 8 || password.length > 128) {
@@ -230,7 +234,7 @@ export const registerProvider = asyncHandler(async (req, res) => {
       role: 'provider',
       approvalStatus: 'Pending',
     });
-    const category = SERVICE_CATEGORIES.includes(serviceCategory) ? serviceCategory : 'Other';
+    const category = serviceCategory;
     provider = await Provider.create({
       userId: user._id,
       serviceCategory,
