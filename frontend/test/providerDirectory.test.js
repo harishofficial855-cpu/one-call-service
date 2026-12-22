@@ -46,6 +46,20 @@ test('public provider filtering only returns verified active records matching fi
   assert.deepEqual(getPublicProviderLocations(providers), ['Hanamkonda', 'Kazipet', 'Warangal']);
 });
 
+test('approved active legacy provider records remain visible', () => {
+  const legacyProviders = Array.from({ length: 25 }, (_, index) => ({
+    _id: `legacy-${index + 1}`,
+    userId: { name: `Legacy Provider ${index + 1}`, phone: `900000000${index}` },
+    serviceCategory: 'Plumber',
+    location: 'Warangal',
+    isActive: true,
+    approvalStatus: 'Approved',
+    registrationSource: 'Legacy user registration',
+  }));
+
+  assert.equal(filterPublicProviders(legacyProviders).length, 25);
+});
+
 test('provider contact links use the actual phone number for calls and WhatsApp', () => {
   assert.deepEqual(getProviderContactLinks({
     phoneNumber: '+919876543210',

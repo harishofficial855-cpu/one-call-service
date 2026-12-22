@@ -12,6 +12,10 @@
     "dev": "nodemon server.js",
     "seed": "node seed.js",
     "migration:provider-verification-indexes": "node scripts/ensureProviderVerificationIndexes.js",
+    "backup:mongodb": "node scripts/backupMongoCollections.js",
+    "backup:verify": "node scripts/verifyMongoBackup.js",
+    "restore:mongodb": "node scripts/restoreMongoCollections.js",
+    "restore:verify": "node scripts/verifyRestoredMongoDatabase.js",
     "test": "node --experimental-vm-modules --test test/*.test.js"
   },
   "keywords": [

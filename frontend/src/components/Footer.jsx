@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Mail, MapPin, Phone } from 'lucide-react';
+import { Instagram, Mail, MapPin, Phone } from 'lucide-react';
 import { useAuthStore } from '../store';
 
 export default function Footer() {
@@ -58,7 +58,11 @@ export default function Footer() {
               </li>
               <li className="flex items-center gap-3 text-slate-600">
                 <Mail className="h-4 w-4 shrink-0 text-blue-600" />
-                <a href="mailto:harishoffical855@gmail.com" className="break-all transition-colors hover:text-blue-700">harishoffical855@gmail.com</a>
+                <a href="mailto:onecallservice58@gmail.com" className="break-all transition-colors hover:text-blue-700">onecallservice58@gmail.com</a>
+              </li>
+              <li className="flex items-center gap-3 text-slate-600">
+                <Instagram className="h-4 w-4 shrink-0 text-blue-600" />
+                <a href="https://www.instagram.com/onecallservice_/" target="_blank" rel="noreferrer" className="transition-colors hover:text-blue-700">Instagram</a>
               </li>
               <li className="flex items-start gap-3 text-slate-600">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />

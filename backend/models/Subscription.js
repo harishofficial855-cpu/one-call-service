@@ -2,6 +2,11 @@ import mongoose from 'mongoose';
 
 const subscriptionSchema = new mongoose.Schema(
   {
+    planId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'MembershipPlan',
+      default: null,
+    },
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -15,6 +20,7 @@ const subscriptionSchema = new mongoose.Schema(
       type: Number,
       default: 549,
     },
+    durationDays: { type: Number, min: 1, max: 3650, default: 30 },
     benefits: {
       type: [String],
       default: [
@@ -29,6 +35,23 @@ const subscriptionSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    status: {
+      type: String,
+      enum: ['Pending', 'Active', 'Expired', 'Cancelled'],
+      default: 'Active',
+    },
+    paymentStatus: {
+      type: String,
+      enum: ['Pending', 'Paid', 'Failed', 'Refunded'],
+      default: 'Paid',
+    },
+    discountPercent: { type: Number, min: 0, max: 100, default: 0 },
+    maxDiscount: { type: Number, min: 0, default: null },
+    maxDiscountUses: { type: Number, min: 0, default: 0 },
+    discountUsesUsed: { type: Number, min: 0, default: 0 },
+    cashfreeOrderId: { type: String, unique: true, sparse: true },
+    cashfreeIdempotencyKey: { type: String, select: false },
+    paymentSessionId: { type: String, select: false },
     startDate: {
       type: Date,
       default: Date.now,
@@ -54,5 +77,7 @@ const subscriptionSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+subscriptionSchema.index({ userId: 1, status: 1, endDate: -1 });
 
 export default mongoose.model('Subscription', subscriptionSchema);

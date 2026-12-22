@@ -4,7 +4,6 @@ import Service from '../models/Service.js';
 import Booking from '../models/Booking.js';
 import Payment from '../models/Payment.js';
 import bcrypt from 'bcryptjs';
-import { randomInt } from 'node:crypto';
 import AdminCredential from '../models/AdminCredential.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { signJwtToken } from '../utils/jwt.js';
@@ -13,10 +12,14 @@ import {
   isResendApiKeyRenameConfigured,
   renameConfiguredResendApiKey,
   sendAdminPasswordResetCode,
+  ADMIN_RESET_CODE_EXPIRY_MS,
+  generateAdminResetCode,
 } from '../services/email.js';
 import { hasOnlyAllowedFields } from '../utils/requestValidation.js';
 import { mapLegacyProvider } from '../services/legacyProviderMapper.js';
 import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
+import Commission from '../models/Commission.js';
+import ProviderAvailability from '../models/ProviderAvailability.js';
 import {
   EMAIL_PATTERN,
   ensureAdminCredential,
@@ -117,13 +120,13 @@ export const requestAdminPasswordReset = asyncHandler(async (req, res) => {
   const adminCredential = await getOrCreateAdminCredential();
   if (!adminCredential) return respondToUnavailableAdminCredential(res, 'password reset');
 
-  const code = String(randomInt(0, 1000000)).padStart(6, '0');
+  const code = generateAdminResetCode();
   const codeHash = await bcrypt.hash(code, 10);
   const minuteAgo = new Date(now.getTime() - 60 * 1000);
   const hourAgo = new Date(now.getTime() - 60 * 60 * 1000);
   const resetValues = {
     resetCodeHash: codeHash,
-    resetCodeExpiresAt: new Date(now.getTime() + 10 * 60 * 1000),
+    resetCodeExpiresAt: new Date(now.getTime() + ADMIN_RESET_CODE_EXPIRY_MS),
     resetCodeAttempts: 0,
     resetRequestedAt: now,
   };
@@ -188,7 +191,15 @@ export const requestAdminPasswordReset = asyncHandler(async (req, res) => {
         $set: { resetCodeHash: null, resetCodeExpiresAt: null, resetCodeAttempts: 0 },
       }
     );
-    console.error('Admin password reset email delivery failed.', error.code || 'EMAIL_DELIVERY_ERROR');
+    console.error(
+      'Admin password reset email delivery failed.',
+      JSON.stringify({
+        code: typeof error?.code === 'string' ? error.code : 'EMAIL_DELIVERY_ERROR',
+        providerCode: typeof error?.providerCode === 'string' ? error.providerCode : null,
+        providerStatusCode: Number.isInteger(error?.providerStatusCode) ? error.providerStatusCode : null,
+        providerName: typeof error?.providerName === 'string' ? error.providerName : null,
+      })
+    );
     return res.status(502).json({
       success: false,
       message: 'Reset email could not be sent. Try again later.',
@@ -307,7 +318,7 @@ export const renameResendApiKey = asyncHandler(async (req, res) => {
 export const getDashboardStats = asyncHandler(async (req, res) => {
   const totalCustomers = await User.countDocuments({ role: 'customer' });
   const totalProviders = await User.countDocuments({ role: 'provider' });
-  const totalServices = await User.countDocuments({ role: 'admin' });
+  const totalServices = await Service.countDocuments();
   const totalBookings = await Booking.countDocuments();
   const pendingBookings = await Booking.countDocuments({ status: 'Pending' });
   const completedBookings = await Booking.countDocuments({ status: 'Completed' });
@@ -315,6 +326,10 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
 
   const payments = await Payment.find({ status: 'Paid' });
   const totalRevenue = payments.reduce((sum, p) => sum + p.amount, 0);
+  const commissions = await Commission.find();
+  const totalPlatformCommission = commissions.reduce((sum, commission) => sum + commission.platformCommission, 0);
+  const totalProviderEarnings = commissions.reduce((sum, commission) => sum + commission.providerEarnings, 0);
+  const pendingCommissionSettlements = await Commission.countDocuments({ settlementStatus: 'Pending' });
 
   res.status(200).json({
     success: true,
@@ -327,7 +342,40 @@ export const getDashboardStats = asyncHandler(async (req, res) => {
       completedBookings,
       cancelledBookings,
       totalRevenue,
+      totalPlatformCommission,
+      totalProviderEarnings,
+      pendingCommissionSettlements,
     },
+  });
+});
+
+export const getAdminCommissions = asyncHandler(async (req, res) => {
+  const commissions = await Commission.find()
+    .populate('bookingId', 'bookingId serviceName date status')
+    .populate('customerId', 'name')
+    .populate({
+      path: 'providerId',
+      select: 'serviceCategory userId',
+      populate: { path: 'userId', select: 'name' },
+    })
+    .sort({ createdAt: -1 })
+    .lean();
+  res.status(200).json({ success: true, count: commissions.length, commissions });
+});
+
+export const getProviderAvailabilityOverview = asyncHandler(async (req, res) => {
+  const availability = await ProviderAvailability.find()
+    .populate({
+      path: 'providerId',
+      select: 'serviceCategory location serviceLocations isVerified isActive userId',
+      populate: { path: 'userId', select: 'name approvalStatus' },
+    })
+    .sort({ updatedAt: -1 })
+    .lean();
+  res.status(200).json({
+    success: true,
+    count: availability.length,
+    availability: availability.filter((item) => item.providerId),
   });
 });
 

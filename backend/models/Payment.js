@@ -34,6 +34,30 @@ const paymentSchema = new mongoose.Schema(
     razorpayOrderId: String,
     razorpayPaymentId: String,
     razorpaySignature: String,
+    cashfreeOrderId: { type: String, unique: true, sparse: true },
+    cashfreeCfOrderId: String,
+    cashfreePaymentId: String,
+    cashfreeIdempotencyKey: { type: String, select: false },
+    paymentSessionId: { type: String, select: false },
+    paidAt: Date,
+    easySplitStatus: {
+      type: String,
+      enum: ['NotApplicable', 'Pending', 'Processing', 'Split', 'Failed'],
+      default: 'NotApplicable',
+    },
+    easySplitAttemptCount: { type: Number, default: 0, min: 0 },
+    easySplitIdempotencyKey: { type: String, select: false },
+    easySplitNextAttemptAt: Date,
+    easySplitLastError: { type: String, maxlength: 500, default: '' },
+    refunds: [{
+      cashfreeRefundId: { type: String, required: true },
+      amount: { type: Number, required: true, min: 0 },
+      status: { type: String, enum: ['Pending', 'Paid', 'Failed'], default: 'Pending' },
+      note: { type: String, maxlength: 100, default: '' },
+      createdAt: { type: Date, default: Date.now },
+      updatedAt: Date,
+    }],
+    refundAmountReserved: { type: Number, default: 0, min: 0 },
     paymentDate: Date,
     refundDate: Date,
     refundAmount: {
@@ -51,6 +75,11 @@ const paymentSchema = new mongoose.Schema(
     },
   },
   { timestamps: true }
+);
+
+paymentSchema.index(
+  { bookingId: 1, paymentMethod: 1 },
+  { unique: true, partialFilterExpression: { paymentMethod: 'Online Payment' }, name: 'one_online_payment_per_booking' }
 );
 
 export default mongoose.model('Payment', paymentSchema);

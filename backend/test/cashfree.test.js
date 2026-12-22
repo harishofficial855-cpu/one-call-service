@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import {
   CashfreeConfigurationError,
+  createCashfreeOrder,
   createProviderPaymentLink,
   getCashfreePaymentLink,
+  splitEasySplitOrder,
   verifyCashfreeWebhookSignature,
 } from '../services/cashfree.js';
 import { isVerifiedProviderRegistrationLink } from '../controllers/providerRegistrationPaymentController.js';
@@ -61,6 +63,79 @@ test('creates a Cashfree link for the fixed INR provider fee', async (t) => {
         }),
       };
     },
+  });
+
+  test('creates an INR checkout order with the configured webhook and caller return route', async (t) => {
+    const original = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+    t.after(() => restoreEnvironment(original));
+    configureCashfree();
+    let request;
+    const result = await createCashfreeOrder({
+      orderId: 'ocs-service-order-123',
+      amount: 149,
+      customerId: '507f1f77bcf86cd799439011',
+      customerName: 'Test Customer',
+      customerPhone: '+919999999999',
+      customerEmail: 'customer@example.test',
+      note: 'Fan repair booking',
+      tags: { booking_id: 'OCS-TEST' },
+      idempotencyKey: 'service-order-idempotency',
+      returnUrl: 'https://one-call.example/my-bookings',
+      fetchImpl: async (url, options) => {
+        request = { url, options };
+        return {
+          ok: true,
+          json: async () => ({
+            order_id: 'ocs-service-order-123',
+            cf_order_id: 'cf-order-123',
+            order_amount: 149,
+            order_currency: 'INR',
+            payment_session_id: 'payment-session-123',
+            order_status: 'ACTIVE',
+          }),
+        };
+      },
+    });
+
+    assert.equal(request.url, 'https://sandbox.cashfree.com/pg/orders');
+    assert.equal(request.options.headers['x-idempotency-key'], 'service-order-idempotency');
+    const payload = JSON.parse(request.options.body);
+    assert.equal(payload.order_currency, 'INR');
+    assert.equal(payload.order_amount, 149);
+    assert.equal(payload.order_meta.notify_url, 'https://api.one-call.example/api/payments/cashfree/service/webhook');
+    assert.equal(new URL(payload.order_meta.return_url).origin, 'https://one-call.example');
+    assert.equal(new URL(payload.order_meta.return_url).pathname, '/my-bookings');
+    assert.deepEqual(result, {
+      orderId: 'ocs-service-order-123',
+      cfOrderId: 'cf-order-123',
+      paymentSessionId: 'payment-session-123',
+      orderStatus: 'ACTIVE',
+    });
+  });
+
+  test('submits provider commission allocation to Cashfree Easy Split with idempotency', async (t) => {
+    const original = Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+    t.after(() => restoreEnvironment(original));
+    configureCashfree();
+    let request;
+    await splitEasySplitOrder({
+      orderId: 'ocs-service-order-123',
+      vendorId: 'ocs_vendor_123',
+      vendorPercentage: 90,
+      idempotencyKey: 'split-idempotency',
+      fetchImpl: async (url, options) => {
+        request = { url, options };
+        return { ok: true, json: async () => ({ status: 'SUCCESS' }) };
+      },
+    });
+
+    assert.equal(request.url, 'https://sandbox.cashfree.com/pg/easy-split/orders/ocs-service-order-123/split');
+    assert.equal(request.options.method, 'POST');
+    assert.equal(request.options.headers['x-idempotency-key'], 'split-idempotency');
+    assert.deepEqual(JSON.parse(request.options.body), {
+      split: [{ vendor_id: 'ocs_vendor_123', percentage: 90 }],
+      disable_split: true,
+    });
   });
 
   assert.equal(request.url, 'https://sandbox.cashfree.com/pg/links');

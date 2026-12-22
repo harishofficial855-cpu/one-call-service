@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom';
 import { CalendarDays, Clock3, ClipboardList, MapPin, Star } from 'lucide-react';
 import api from '../services/api';
 import { connectRealtime } from '../services/realtime';
+import { openCashfreeCheckout } from '../services/cashfreeCheckout';
 
-const STATUSES = ['Pending', 'Confirmed', 'Provider Assigned', 'On The Way', 'Service Started', 'Completed', 'Cancelled'];
+const STATUSES = ['Pending', 'Accepted', 'Confirmed', 'Provider Assigned', 'On The Way', 'Service Started', 'Completed', 'Cancelled', 'Rejected'];
 
 export default function MyBookings() {
   const [bookings, setBookings] = useState([]);
@@ -16,6 +17,36 @@ export default function MyBookings() {
   const [reviewDrafts, setReviewDrafts] = useState({});
   const [reviewError, setReviewError] = useState('');
   const [reviewBusyId, setReviewBusyId] = useState('');
+  const [quoteBusyId, setQuoteBusyId] = useState('');
+  const [paymentBusyId, setPaymentBusyId] = useState('');
+  const [actionError, setActionError] = useState('');
+
+  const respondToQuote = async (booking, quotation, decision) => {
+    setQuoteBusyId(booking._id);
+    setActionError('');
+    try {
+      await api.post(`/bookings/${booking._id}/quotations/${quotation._id}/respond`, { decision });
+      setReloadKey((current) => current + 1);
+    } catch (requestError) {
+      setActionError(requestError.response?.data?.message || 'Your quotation response could not be saved.');
+    } finally {
+      setQuoteBusyId('');
+    }
+  };
+
+  const payOnline = async (booking) => {
+    setPaymentBusyId(booking._id);
+    setActionError('');
+    try {
+      const { data } = await api.post('/payments', { bookingId: booking._id, paymentMethod: 'Online Payment' });
+      const result = await openCashfreeCheckout(data.paymentSessionId, data.cashfreeEnvironment);
+      if (result?.error) throw new Error(result.error.message || 'Cashfree checkout could not be started.');
+    } catch (requestError) {
+      setActionError(requestError.response?.data?.message || requestError.message || 'Online payment could not be started.');
+    } finally {
+      setPaymentBusyId('');
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -94,6 +125,7 @@ export default function MyBookings() {
           ))}
         </div>
         {realtimeError && <p role="status" className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{realtimeError}</p>}
+        {actionError && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{actionError}</p>}
 
         {error ? (
           <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">
@@ -136,6 +168,33 @@ export default function MyBookings() {
                   </div>
                 </dl>
                 {booking.paymentStatus && <p className="mt-4 text-xs text-slate-500">Payment status: <span className="font-semibold text-slate-700">{booking.paymentStatus}</span></p>}
+                {booking.quotationHistory?.length > 0 && (
+                  <div className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                    <h3 className="font-bold text-slate-900">Inspection quotation history</h3>
+                    <p className="text-sm text-slate-600">Original estimate: ₹{booking.serviceAmount ?? booking.finalAmount}</p>
+                    {booking.quotationHistory.map((quotation) => (
+                      <div key={quotation._id} className="flex flex-col justify-between gap-3 border-t border-amber-200 pt-3 sm:flex-row sm:items-center">
+                        <div>
+                          <p className="font-semibold text-slate-900">Final quotation: ₹{quotation.amount} · {quotation.status}</p>
+                          {quotation.note && <p className="mt-1 text-sm text-slate-600">{quotation.note}</p>}
+                        </div>
+                        {quotation.status === 'Pending' && (
+                          <div className="flex gap-2">
+                            <button type="button" disabled={quoteBusyId === booking._id} onClick={() => respondToQuote(booking, quotation, 'Accepted')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Accept quote</button>
+                            <button type="button" disabled={quoteBusyId === booking._id} onClick={() => respondToQuote(booking, quotation, 'Rejected')} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-50">Reject quote</button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {booking.paymentStatus !== 'Paid' &&
+                  ['Accepted', 'Confirmed', 'Provider Assigned'].includes(booking.status) &&
+                  !booking.quotationHistory?.some((quotation) => quotation.status === 'Pending') && (
+                    <button type="button" disabled={paymentBusyId === booking._id} onClick={() => payOnline(booking)} className="mt-4 rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+                      {paymentBusyId === booking._id ? 'Opening checkout...' : `Pay securely online · ₹${booking.approvedQuotationAmount ?? booking.finalAmount}`}
+                    </button>
+                  )}
                 {booking.status === 'Completed' && (booking.rating ? (
                   <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-emerald-800">
                     <Star className="h-4 w-4 fill-amber-400 text-amber-400" /> Your verified service review: {booking.rating}/5

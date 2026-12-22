@@ -5,7 +5,7 @@ const CASHFREE_API_VERSION_DEFAULT = '2026-01-01';
 
 export class CashfreeConfigurationError extends Error {
   constructor() {
-    super('Cashfree provider registration payments are not configured.');
+    super('Cashfree payment configuration is incomplete or invalid.');
     this.name = 'CashfreeConfigurationError';
     this.statusCode = 503;
   }
@@ -92,6 +92,195 @@ const cashfreeRequest = async (path, { method = 'GET', body, idempotencyKey, fet
   } catch {
     throw new CashfreeApiError();
   }
+};
+
+export const createCashfreeOrder = async ({
+  orderId,
+  amount,
+  customerId,
+  customerName,
+  customerPhone,
+  customerEmail,
+  note,
+  tags = {},
+  idempotencyKey,
+  returnUrl: requestedReturnUrl,
+  fetchImpl,
+}) => {
+  const config = getCashfreeConfig();
+  if (!/^ocs-[a-z0-9_-]{1,40}$/i.test(orderId || '') ||
+      !Number.isFinite(Number(amount)) || Number(amount) <= 0 ||
+      !customerId || !customerName || !/^\d{8,12}$/.test(String(customerPhone || '').replace(/\D/g, '')) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail || '')) {
+    throw new CashfreeApiError();
+  }
+
+  let returnUrl;
+  try {
+    returnUrl = new URL(requestedReturnUrl || config.returnUrl);
+  } catch {
+    throw new CashfreeConfigurationError();
+  }
+  if (returnUrl.protocol !== 'https:' || returnUrl.username || returnUrl.password) {
+    throw new CashfreeConfigurationError();
+  }
+  returnUrl.searchParams.set('order_id', orderId);
+  const response = await cashfreeRequest('/orders', {
+    method: 'POST',
+    idempotencyKey,
+    fetchImpl,
+    body: {
+      order_id: orderId,
+      order_amount: Math.round(Number(amount) * 100) / 100,
+      order_currency: 'INR',
+      customer_details: {
+        customer_id: String(customerId),
+        customer_name: String(customerName).slice(0, 100),
+        customer_email: customerEmail,
+        customer_phone: String(customerPhone).replace(/\D/g, ''),
+      },
+      order_meta: {
+        return_url: returnUrl.toString(),
+        notify_url: `${config.publicApiUrl}/api/payments/cashfree/service/webhook`,
+      },
+      order_note: String(note || 'One Call Service booking').slice(0, 250),
+      order_tags: tags,
+    },
+  });
+
+  if (
+    response.order_id !== orderId ||
+    response.order_currency !== 'INR' ||
+    Number(response.order_amount) !== Math.round(Number(amount) * 100) / 100 ||
+    typeof response.payment_session_id !== 'string' ||
+    !response.payment_session_id
+  ) {
+    throw new CashfreeApiError();
+  }
+  return {
+    orderId: response.order_id,
+    cfOrderId: response.cf_order_id,
+    paymentSessionId: response.payment_session_id,
+    orderStatus: response.order_status,
+  };
+};
+
+export const getCashfreeOrder = async (orderId, fetchImpl) => {
+  if (typeof orderId !== 'string' || !/^ocs-[a-z0-9_-]{1,40}$/i.test(orderId)) {
+    throw new CashfreeApiError();
+  }
+  return cashfreeRequest(`/orders/${encodeURIComponent(orderId)}`, { fetchImpl });
+};
+
+export const createEasySplitVendor = async ({
+  vendorId,
+  name,
+  email,
+  phone,
+  bank,
+  upi,
+  kycDetails,
+  idempotencyKey,
+  fetchImpl,
+}) => {
+  if (
+    typeof vendorId !== 'string' || !/^[A-Za-z0-9_]{1,50}$/.test(vendorId) ||
+    typeof name !== 'string' || !name.trim() ||
+    typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    !/^\d{8,12}$/.test(String(phone || '').replace(/\D/g, '')) ||
+    !kycDetails || typeof kycDetails.pan !== 'string'
+  ) {
+    throw new CashfreeApiError();
+  }
+  if (Boolean(bank) === Boolean(upi)) throw new CashfreeApiError();
+
+  const response = await cashfreeRequest('/easy-split/vendors', {
+    method: 'POST',
+    idempotencyKey,
+    fetchImpl,
+    body: {
+      vendor_id: vendorId,
+      name: name.trim().slice(0, 100),
+      email,
+      phone: String(phone).replace(/\D/g, ''),
+      verify_account: false,
+      dashboard_access: false,
+      schedule_option: 1,
+      ...(bank ? { bank } : {}),
+      ...(upi ? { upi } : {}),
+      kyc_details: kycDetails,
+    },
+  });
+  if (response.vendor_id !== vendorId || typeof response.status !== 'string') {
+    throw new CashfreeApiError();
+  }
+  return { vendorId: response.vendor_id, status: response.status };
+};
+
+export const getEasySplitVendor = async (vendorId, fetchImpl) => {
+  if (typeof vendorId !== 'string' || !/^[A-Za-z0-9_]{1,50}$/.test(vendorId)) {
+    throw new CashfreeApiError();
+  }
+  return cashfreeRequest(`/easy-split/vendors/${encodeURIComponent(vendorId)}`, { fetchImpl });
+};
+
+export const splitEasySplitOrder = async ({
+  orderId,
+  vendorId,
+  vendorPercentage,
+  idempotencyKey,
+  fetchImpl,
+}) => {
+  if (
+    typeof orderId !== 'string' || !/^ocs-[a-z0-9_-]{1,40}$/i.test(orderId) ||
+    typeof vendorId !== 'string' || !/^[A-Za-z0-9_]{1,50}$/.test(vendorId) ||
+    !Number.isFinite(vendorPercentage) || vendorPercentage < 0 || vendorPercentage > 100
+  ) {
+    throw new CashfreeApiError();
+  }
+  return cashfreeRequest(`/easy-split/orders/${encodeURIComponent(orderId)}/split`, {
+    method: 'POST',
+    idempotencyKey,
+    fetchImpl,
+    body: {
+      split: [{ vendor_id: vendorId, percentage: vendorPercentage }],
+      disable_split: true,
+    },
+  });
+};
+
+export const getEasySplitOrderDetails = async (orderId, fetchImpl) => {
+  if (typeof orderId !== 'string' || !/^ocs-[a-z0-9_-]{1,40}$/i.test(orderId)) {
+    throw new CashfreeApiError();
+  }
+  return cashfreeRequest(`/easy-split/orders/${encodeURIComponent(orderId)}`, { fetchImpl });
+};
+
+export const createCashfreeRefund = async ({
+  orderId,
+  refundId,
+  amount,
+  note,
+  idempotencyKey,
+  fetchImpl,
+}) => {
+  if (
+    typeof orderId !== 'string' || !/^ocs-[a-z0-9_-]{1,40}$/i.test(orderId) ||
+    typeof refundId !== 'string' || !/^[A-Za-z0-9_-]{3,40}$/.test(refundId) ||
+    !Number.isFinite(Number(amount)) || Number(amount) <= 0
+  ) {
+    throw new CashfreeApiError();
+  }
+  return cashfreeRequest(`/orders/${encodeURIComponent(orderId)}/refunds`, {
+    method: 'POST',
+    idempotencyKey,
+    fetchImpl,
+    body: {
+      refund_amount: Math.round(Number(amount) * 100) / 100,
+      refund_id: refundId,
+      refund_note: String(note || 'One Call Service refund').slice(0, 100),
+    },
+  });
 };
 
 export const createProviderPaymentLink = async ({

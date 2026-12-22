@@ -97,7 +97,7 @@ export default function About() {
               <a href="tel:+919989730775" className="rounded-xl border border-blue-200 px-4 py-2.5 text-sm font-bold text-blue-800 transition hover:bg-blue-50">
                 Call +91 9989730775
               </a>
-              <a href="mailto:harishoffical855@gmail.com" className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-blue-800">
+              <a href="mailto:onecallservice58@gmail.com" className="rounded-xl bg-blue-700 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-blue-800">
                 Contact by email
               </a>
             </div>
