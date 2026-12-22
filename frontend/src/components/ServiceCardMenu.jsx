@@ -25,10 +25,10 @@ export default function ServiceCardMenu({ service, onDeleted, onEdit }) {
   const handleDelete = async () => {
     setDeleting(true);
     try {
-      await api.delete(`/services/${service._id}`);
+      const { data } = await api.delete(`/admin/services/${service._id}`);
       setConfirmOpen(false);
       setOpen(false);
-      onDeleted(service._id, 'Service deleted successfully.');
+      onDeleted(service._id, data.message || 'Service archived successfully.');
     } catch (err) {
       onDeleted(null, err.response?.data?.message || 'Failed to delete service.', 'error');
     } finally {
@@ -82,7 +82,7 @@ export default function ServiceCardMenu({ service, onDeleted, onEdit }) {
             </button>
           )}
 
-          {user && (
+          {isAdmin && (
             <button
               onClick={() => { setOpen(false); setConfirmOpen(true); }}
               className="w-full flex items-center space-x-3 px-4 py-3 text-red-500 hover:bg-red-50 transition-colors text-sm font-medium"
@@ -106,9 +106,9 @@ export default function ServiceCardMenu({ service, onDeleted, onEdit }) {
             <div className="w-12 h-12 bg-red-50 border border-red-200 rounded-2xl flex items-center justify-center mx-auto mb-4">
               <Trash2 className="w-6 h-6 text-red-500" />
             </div>
-            <h3 className="text-center text-lg font-bold text-slate-900 mb-2">Delete Service</h3>
+            <h3 className="text-center text-lg font-bold text-slate-900 mb-2">Archive Service</h3>
             <p className="mb-6 text-center text-sm text-slate-600">
-              Are you sure you want to delete <span className="font-semibold text-blue-700">"{service.name}"</span>? This cannot be undone.
+              Archive <span className="font-semibold text-blue-700">"{service.name}"</span>? The service and provider records will be preserved.
             </p>
             <div className="flex space-x-3">
               <button

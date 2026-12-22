@@ -4,6 +4,7 @@ import { CalendarDays, CheckCircle2, Clock3, MapPin, UserCircle } from 'lucide-r
 import api from '../services/api';
 import { useAuthStore } from '../store';
 import { connectRealtime } from '../services/realtime';
+import ProviderServicesPanel from '../components/ProviderServicesPanel';
 
 const ACTIVE_STATUSES = ['Accepted', 'Provider Assigned', 'On The Way', 'Service Started'];
 const SERVICE_CATEGORIES = [
@@ -411,6 +412,8 @@ export default function ProviderDashboard() {
         </div>
       )}
       {profileError && <p role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{profileError}</p>}
+
+      <ProviderServicesPanel account={account} />
 
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[

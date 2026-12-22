@@ -545,11 +545,16 @@ the backend service and include this collection in secure backups.
 - `PUT /api/auth/change-password` - Change password
 
 ### Services
-- `GET /api/services` - Get all services
-- `GET /api/services/:id` - Get service details
-- `POST /api/services` - Create service (admin)
-- `PUT /api/services/:id` - Update service (admin)
-- `DELETE /api/services/:id` - Delete service (admin)
+- `GET /api/services` and `GET /api/services/:id` - Get approved, active services
+- `GET /api/services/provider` - List the authenticated provider's services
+- `POST /api/services` - Submit a provider-owned service for admin approval
+- `PUT /api/services/provider/:id` - Update an owned service; changes require reapproval
+- `PATCH /api/services/provider/:id/status` - Activate or deactivate an approved owned service
+- `GET /api/admin/services` - List all services and provider ownership (active admin)
+- `POST /api/admin/services` - Create an admin-managed service
+- `PUT /api/admin/services/:id` - Update service details (active admin)
+- `PATCH /api/admin/services/:id/status` - Approve, reject, activate, deactivate, suspend, or unsuspend
+- `DELETE /api/admin/services/:id` - Audited archive; preserves service and provider records
 
 ### Bookings
 - `POST /api/bookings` - Create new booking
