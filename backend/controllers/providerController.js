@@ -25,6 +25,7 @@ import { findEligibleProviders } from '../services/bookingEligibility.js';
 import ProviderSlotLock from '../models/ProviderSlotLock.js';
 import ServiceCategory from '../models/ServiceCategory.js';
 import Payment from '../models/Payment.js';
+import { publicServiceFilter } from '../services/serviceVisibility.js';
 
 export const createProviderProfile = asyncHandler(async (req, res) => {
   const {
@@ -162,10 +163,9 @@ export const getProviderById = asyncHandler(async (req, res) => {
     }).lean();
     let publishedServices = [];
     if (verification?.selectedServiceIds?.length) {
-      publishedServices = await Service.find({
+      publishedServices = await Service.find(publicServiceFilter({
         _id: { $in: verification.selectedServiceIds },
-        isActive: true,
-      }).select('category description experience serviceLocation address availableTime providerName phone createdBy').lean();
+      })).select('category description experience serviceLocation address availableTime providerName phone createdBy').lean();
     }
     const legacyProvider = mapLegacyProvider(legacyUser, publishedServices);
     return res.status(200).json({
@@ -889,7 +889,7 @@ export const getAvailableSlots = asyncHandler(async (req, res) => {
   if (Number.isNaN(bookingDate.getTime()) || bookingDate.toISOString().slice(0, 10) !== date) {
     return res.status(400).json({ success: false, message: 'Enter a valid service date.' });
   }
-  const service = await Service.findOne({ _id: serviceId, isActive: true });
+  const service = await Service.findOne(publicServiceFilter({ _id: serviceId }));
   if (!service) return res.status(404).json({ success: false, message: 'Active service listing was not found.' });
   if (await ServiceCategory.exists({ name: service.category, isActive: false })) {
     return res.status(404).json({ success: false, message: 'This service category is currently unavailable.' });
@@ -990,10 +990,9 @@ export const getAllProviders = asyncHandler(async (req, res) => {
     ...new Set(verifications.flatMap((verification) => verification.selectedServiceIds.map((id) => id.toString()))),
   ];
   const publishedServices = publishedServiceIds.length
-    ? await Service.find({
+    ? await Service.find(publicServiceFilter({
       _id: { $in: publishedServiceIds },
-      isActive: true,
-    }).select('category description experience serviceLocation address availableTime providerName phone createdBy').lean()
+    })).select('category description experience serviceLocation address availableTime providerName phone createdBy').lean()
     : [];
   const publishedServiceById = new Map(publishedServices.map((service) => [service._id.toString(), service]));
 

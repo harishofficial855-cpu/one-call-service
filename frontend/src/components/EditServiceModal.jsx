@@ -23,7 +23,7 @@ export default function EditServiceModal({ service, onClose, onSaved }) {
     setSaving(true);
     setError('');
     try {
-      const { data } = await api.put(`/services/${service._id}`, form);
+      const { data } = await api.put(`/admin/services/${service._id}`, form);
       onSaved(data.service);
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to update service');

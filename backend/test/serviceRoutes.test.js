@@ -21,9 +21,12 @@ test('service routes match /categories before /:id', () => {
   });
 
   const categoriesIndex = routes.indexOf('/categories');
+  const providerIndex = routes.indexOf('/provider');
   const idIndex = routes.indexOf('/:id');
 
   assert.ok(categoriesIndex !== -1, '/categories route should exist');
+  assert.ok(providerIndex !== -1, '/provider route should exist');
   assert.ok(idIndex !== -1, '/:id route should exist');
   assert.ok(categoriesIndex < idIndex, '/categories should be defined before /:id to match first');
+  assert.ok(providerIndex < idIndex, '/provider should be defined before /:id to match first');
 });

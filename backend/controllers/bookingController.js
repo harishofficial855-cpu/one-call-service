@@ -13,6 +13,7 @@ import ServiceCategory from '../models/ServiceCategory.js';
 import Commission from '../models/Commission.js';
 import Payment from '../models/Payment.js';
 import Subscription from '../models/Subscription.js';
+import { publicServiceFilter } from '../services/serviceVisibility.js';
 
 const dateInKolkata = (date = new Date()) => {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -107,7 +108,7 @@ export const createBooking = asyncHandler(async (req, res) => {
     return res.status(503).json({ success: false, message: 'Online service payments are not configured. Choose cash on service.' });
   }
 
-  const service = await Service.findOne({ _id: serviceId, isActive: true });
+  const service = await Service.findOne(publicServiceFilter({ _id: serviceId }));
   if (!service) {
     return res.status(404).json({ success: false, message: 'Active service listing was not found.' });
   }

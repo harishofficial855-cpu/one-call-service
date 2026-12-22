@@ -40,6 +40,13 @@ import {
   updateCategory,
   deleteCategory,
 } from '../controllers/categoryController.js';
+import {
+  createAdminService,
+  deleteAdminService,
+  getAdminServices,
+  updateAdminService,
+  updateAdminServiceStatus,
+} from '../controllers/serviceManagementController.js';
 
 const router = express.Router();
 
@@ -50,6 +57,11 @@ router.post('/email/resend-api-key/rename', authMiddleware, roleMiddleware('admi
 router.get('/stats', authMiddleware, roleMiddleware('admin'), getDashboardStats);
 router.get('/commissions', authMiddleware, roleMiddleware('admin'), getAdminCommissions);
 router.get('/provider-availability', authMiddleware, roleMiddleware('admin'), getProviderAvailabilityOverview);
+router.get('/services', authMiddleware, roleMiddleware('admin'), activeAdminMiddleware, getAdminServices);
+router.post('/services', authMiddleware, roleMiddleware('admin'), activeAdminMiddleware, createAdminService);
+router.put('/services/:id', authMiddleware, roleMiddleware('admin'), activeAdminMiddleware, updateAdminService);
+router.patch('/services/:id/status', authMiddleware, roleMiddleware('admin'), activeAdminMiddleware, updateAdminServiceStatus);
+router.delete('/services/:id', authMiddleware, roleMiddleware('admin'), activeAdminMiddleware, deleteAdminService);
 router.get('/categories', authMiddleware, roleMiddleware('admin'), getAdminCategories);
 router.post('/categories', authMiddleware, roleMiddleware('admin'), createCategory);
 router.put('/categories/:id', authMiddleware, roleMiddleware('admin'), updateCategory);

@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
-import { Trash2, Plus, Pencil, X, Check } from 'lucide-react';
+import { Trash2, Plus, Pencil, X, Check, Loader2 } from 'lucide-react';
 import { useAuthStore } from '../store';
 import { useNavigate } from 'react-router-dom';
 import HospitalRequestsPanel from '../components/HospitalRequestsPanel';
@@ -15,7 +15,7 @@ import AdminCategoryLandings from '../components/AdminCategoryLandings';
 import AdminMemberships from '../components/AdminMemberships';
 import AdminComplaints from '../components/AdminComplaints';
 
-const EMPTY_FORM = { name: '', category: '', description: '', basePrice: '', originalPrice: '', discountPercent: 0, priceType: 'Starting', inspectionCharge: 0, durationMinutes: 60, image: '', estimatedTime: '', isActive: true };
+const EMPTY_FORM = { name: '', category: '', description: '', basePrice: '', originalPrice: '', discountPercent: 0, priceType: 'Starting', inspectionCharge: 0, durationMinutes: 60, image: '', estimatedTime: '' };
 const CATEGORIES = ['Haircut', 'Women Haircut', 'Plumber', 'Electrician', 'Electrical Services', 'Water Tank Cleaning', 'House Cleaning', 'Painting Service', 'Electronics Repair Service', 'Home Construction', 'Reels / Event Video Shoot', 'Chef', 'Security', 'Water Can', 'Tent Service', 'Goat Cutter', 'Chicken Cutter', 'Yoga & Diet Teacher', 'Nurse', 'Physiotherapy', 'Food Diet Teacher', 'Caretaker', 'Other'];
 
 export default function AdminDashboard() {
@@ -23,6 +23,10 @@ export default function AdminDashboard() {
   const navigate = useNavigate();
   const [stats, setStats] = useState(null);
   const [services, setServices] = useState([]);
+  const [serviceLoading, setServiceLoading] = useState(true);
+  const [serviceError, setServiceError] = useState('');
+  const [serviceNotice, setServiceNotice] = useState('');
+  const [serviceActionId, setServiceActionId] = useState('');
   const [categories, setCategories] = useState([]);
   const [categoryForm, setCategoryForm] = useState({ name: '', description: '' });
   const [categoryEditId, setCategoryEditId] = useState('');
@@ -46,13 +50,26 @@ export default function AdminDashboard() {
   const [operationsError, setOperationsError] = useState('');
   const [operationsLoading, setOperationsLoading] = useState(false);
 
+  const loadServices = useCallback(async () => {
+    setServiceLoading(true);
+    setServiceError('');
+    try {
+      const { data } = await api.get('/admin/services');
+      setServices(Array.isArray(data.services) ? data.services : []);
+    } catch (error) {
+      setServiceError(error.response?.data?.message || 'Services could not be loaded.');
+    } finally {
+      setServiceLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     Promise.all([
       api.get('/admin/stats').then(r => setStats(r.data.stats)).catch(() => {}),
-      api.get('/services/admin').then(r => setServices(r.data.services || [])).catch(() => {}),
+      loadServices(),
       api.get('/admin/categories').then(r => setCategories(r.data.categories || [])).catch(() => {}),
     ]).finally(() => setLoading(false));
-  }, []);
+  }, [loadServices]);
 
   useEffect(() => {
     if (activeTab !== 'analytics') return undefined;
@@ -98,35 +115,66 @@ export default function AdminDashboard() {
   }, [activeTab]);
 
   const openAdd = () => { setForm(EMPTY_FORM); setEditId(null); setModal('add'); };
-  const openEdit = (s) => { setForm({ name: s.name, category: s.category, description: s.description, basePrice: s.basePrice, originalPrice: s.originalPrice || '', discountPercent: s.discountPercent || 0, priceType: s.priceType || 'Starting', inspectionCharge: s.inspectionCharge || 0, durationMinutes: s.durationMinutes || 60, image: s.image || '', estimatedTime: s.estimatedTime || '', isActive: s.isActive !== false }); setEditId(s._id); setModal('edit'); };
+  const openEdit = (s) => { setForm({ name: s.name, category: s.category, description: s.description || '', basePrice: s.basePrice, originalPrice: s.originalPrice ?? '', discountPercent: s.discountPercent || 0, priceType: s.priceType || 'Starting', inspectionCharge: s.inspectionCharge || 0, durationMinutes: s.durationMinutes || 60, image: s.image || '', estimatedTime: s.estimatedTime || '' }); setEditId(s._id); setModal('edit'); };
   const closeModal = () => { setModal(null); setEditId(null); };
 
   const handleSave = async (e) => {
     e.preventDefault();
     setSaving(true);
+    setServiceError('');
+    setServiceNotice('');
     try {
       if (modal === 'add') {
-        const { data } = await api.post('/services', form);
-        setServices(prev => [data.service, ...prev]);
+        await api.post('/admin/services', form);
       } else {
-        const { data } = await api.put(`/services/${editId}`, form);
-        setServices(prev => prev.map(s => s._id === editId ? data.service : s));
+        await api.put(`/admin/services/${editId}`, form);
       }
       closeModal();
+      setServiceNotice(modal === 'add' ? 'Service created successfully.' : 'Service updated successfully.');
+      await loadServices();
     } catch (err) {
-      alert(err.response?.data?.message || 'Error saving service');
+      setServiceError(err.response?.data?.message || 'Service could not be saved.');
     } finally {
       setSaving(false);
     }
   };
 
-  const deleteService = async (id) => {
-    if (!window.confirm('Delete this service?')) return;
+  const deleteService = async (service) => {
+    if (!window.confirm(`Delete "${service.name}"? It will be archived, preserving the service and provider records.`)) return;
+    setServiceActionId(service._id);
+    setServiceError('');
+    setServiceNotice('');
     try {
-      await api.delete(`/services/${id}`);
-      setServices(prev => prev.filter(s => s._id !== id));
+      const { data } = await api.delete(`/admin/services/${service._id}`);
+      setServiceNotice(data.message || 'Service archived successfully.');
+      await loadServices();
     } catch (err) {
-      alert(err.response?.data?.message || 'Error deleting service');
+      setServiceError(err.response?.data?.message || 'Service could not be archived.');
+    } finally {
+      setServiceActionId('');
+    }
+  };
+
+  const updateServiceStatus = async (service, action) => {
+    const reasonRequired = ['reject', 'suspend'].includes(action);
+    const reason = reasonRequired
+      ? window.prompt(action === 'reject' ? 'Reason for rejecting this service:' : 'Reason for suspending this service:')
+      : '';
+    if (reasonRequired && reason === null) return;
+    if (['approve', 'reject', 'suspend'].includes(action) &&
+        !window.confirm(`Confirm ${action} for "${service.name}"?`)) return;
+
+    setServiceActionId(`${service._id}:${action}`);
+    setServiceError('');
+    setServiceNotice('');
+    try {
+      const { data } = await api.patch(`/admin/services/${service._id}/status`, { action, reason });
+      setServiceNotice(data.message || `Service ${action} successful.`);
+      await loadServices();
+    } catch (err) {
+      setServiceError(err.response?.data?.message || `Service could not be ${action}d.`);
+    } finally {
+      setServiceActionId('');
     }
   };
 
@@ -470,40 +518,72 @@ export default function AdminDashboard() {
               </button>
             </div>
 
+            {serviceError && <p role="alert" className="mb-4 rounded-lg border border-red-500/30 bg-red-950/40 p-3 text-sm text-red-300">{serviceError}</p>}
+            {serviceNotice && <p role="status" className="mb-4 rounded-lg border border-emerald-500/30 bg-emerald-950/40 p-3 text-sm text-emerald-300">{serviceNotice}</p>}
+            {serviceError && <button type="button" onClick={loadServices} disabled={serviceLoading} className="mb-4 text-sm font-semibold text-amber-300 underline disabled:opacity-50">Retry loading services</button>}
+
             <div className="card-shadow overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead className="bg-slate-800 border-b border-slate-700">
                     <tr>
-                      {['Service Name', 'Category', 'Price', 'Rating', 'Actions'].map(h => (
+                      {['Service Name', 'Category', 'Provider', 'Status', 'Price', 'Rating', 'Actions'].map(h => (
                         <th key={h} className="px-5 py-3 text-left text-xs font-bold text-slate-400 uppercase tracking-wider">{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-700/50">
-                    {services.length > 0 ? services.map((s) => (
+                    {serviceLoading ? (
+                      <tr><td colSpan="7" className="px-5 py-10 text-center text-slate-300"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Loading services...</td></tr>
+                    ) : services.length > 0 ? services.map((s) => {
+                      const actionBusy = serviceActionId.startsWith(`${s._id}:`) || serviceActionId === s._id;
+                      const archived = Boolean(s.deletedAt);
+                      const approvalStatus = s.approvalStatus || 'Approved';
+                      return (
                       <tr key={s._id} className="hover:bg-slate-800/50 transition-colors">
                         <td className="px-5 py-4 text-white font-semibold">{s.name}</td>
                         <td className="px-5 py-4">
                           <span className="bg-amber-500/10 text-amber-400 border border-amber-500/20 px-3 py-1 rounded-full text-xs font-semibold">{s.category}</span>
                         </td>
+                        <td className="px-5 py-4 text-sm text-slate-300">
+                          {s.createdBy?.name || s.providerName || 'One Call Service'}
+                          {s.createdBy?.email && <span className="block text-xs text-slate-500">{s.createdBy.email}</span>}
+                        </td>
+                        <td className="px-5 py-4 text-xs text-slate-300">
+                          <span>{archived ? 'Archived' : approvalStatus}</span>
+                          {!archived && <span className="block text-slate-500">{s.moderationStatus === 'Suspended' ? 'Suspended' : s.isActive ? 'Active' : 'Inactive'}</span>}
+                        </td>
                         <td className="px-5 py-4 text-amber-400 font-bold">₹{s.basePrice}</td>
                         <td className="px-5 py-4 text-slate-300">{s.rating > 0 && s.reviewCount > 0 ? `⭐ ${s.rating}` : '—'}</td>
                         <td className="px-5 py-4">
-                          <div className="flex space-x-2">
-                            <button onClick={() => openEdit(s)}
+                          <div className="flex min-w-48 flex-wrap gap-2">
+                            {!archived && <button onClick={() => openEdit(s)} disabled={actionBusy}
                               className="flex items-center space-x-1 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all">
                               <Pencil size={13} /><span>Edit</span>
-                            </button>
-                            <button onClick={() => deleteService(s._id)}
+                            </button>}
+                            {!archived && approvalStatus === 'Pending' && <>
+                              <button type="button" onClick={() => updateServiceStatus(s, 'approve')} disabled={actionBusy} className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 disabled:opacity-50">{actionBusy ? 'Updating...' : 'Approve'}</button>
+                              <button type="button" onClick={() => updateServiceStatus(s, 'reject')} disabled={actionBusy} className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-300 disabled:opacity-50">Reject</button>
+                            </>}
+                            {!archived && approvalStatus === 'Approved' && s.moderationStatus !== 'Suspended' && (
+                              <button type="button" onClick={() => updateServiceStatus(s, s.isActive ? 'deactivate' : 'activate')} disabled={actionBusy} className="rounded-lg border border-slate-500/30 bg-slate-500/10 px-3 py-1.5 text-xs font-semibold text-slate-200 disabled:opacity-50">{s.isActive ? 'Deactivate' : 'Activate'}</button>
+                            )}
+                            {!archived && s.moderationStatus === 'Suspended' && <button type="button" onClick={() => updateServiceStatus(s, 'unsuspend')} disabled={actionBusy} className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 disabled:opacity-50">Unsuspend</button>}
+                            {!archived && s.moderationStatus !== 'Suspended' && <button onClick={() => updateServiceStatus(s, 'suspend')}
+                              disabled={actionBusy}
+                              className="rounded-lg border border-orange-500/30 bg-orange-500/10 px-3 py-1.5 text-xs font-semibold text-orange-300 disabled:opacity-50">
+                              Suspend
+                            </button>}
+                            {!archived && <button onClick={() => deleteService(s)}
+                              disabled={actionBusy}
                               className="flex items-center space-x-1 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all">
-                              <Trash2 size={13} /><span>Delete</span>
-                            </button>
+                              <Trash2 size={13} /><span>{actionBusy ? 'Deleting...' : 'Delete'}</span>
+                            </button>}
                           </div>
                         </td>
                       </tr>
-                    )) : (
-                      <tr><td colSpan="5" className="px-5 py-10 text-center text-slate-500">No services found</td></tr>
+                    )}) : (
+                      <tr><td colSpan="7" className="px-5 py-10 text-center text-slate-500">{serviceError ? 'Services could not be loaded.' : 'No services found'}</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -590,10 +670,6 @@ export default function AdminDashboard() {
                     className="input-field" placeholder="1-2 hours" />
                 </div>
               </div>
-              <label className="flex items-center gap-2 text-sm font-semibold text-slate-300">
-                <input type="checkbox" checked={form.isActive} onChange={(event) => setForm({ ...form, isActive: event.target.checked })} />
-                Published
-              </label>
               <div className="flex space-x-3 pt-2">
                 <button type="button" onClick={closeModal} className="btn-secondary flex-1">Cancel</button>
                 <button type="submit" disabled={saving}

@@ -1,0 +1,32 @@
+export const publicServiceFilter = (filter = {}) => ({
+  ...filter,
+  isActive: true,
+  deletedAt: null,
+  moderationStatus: { $ne: 'Suspended' },
+  $and: [
+    ...(filter.$and || []),
+    {
+      $or: [
+        { approvalStatus: 'Approved' },
+        { approvalStatus: null },
+        { approvalStatus: { $exists: false } },
+      ],
+    },
+  ],
+});
+
+export const toPublicService = (service) => {
+  const {
+    createdBy,
+    approvalStatus,
+    moderationStatus,
+    rejectionReason,
+    suspensionReason,
+    reviewedByAdminId,
+    reviewedAt,
+    deletedAt,
+    deletedByAdminId,
+    ...publicFields
+  } = service;
+  return publicFields;
+};
