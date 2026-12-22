@@ -134,7 +134,6 @@ export default function AdminDashboard() {
     event.preventDefault();
     setCategorySaving(true);
     setOperationsError('');
-    setOperationsError('');
     try {
       const { data } = categoryEditId
         ? await api.put(`/admin/categories/${categoryEditId}`, categoryForm)

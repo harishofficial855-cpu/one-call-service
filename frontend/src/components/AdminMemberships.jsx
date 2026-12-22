@@ -93,7 +93,6 @@ export default function AdminMemberships() {
     <section className="space-y-6">
       {error && <p role="alert" className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{error}</p>}
       <form onSubmit={savePlan} className="grid gap-4 rounded-2xl bg-white p-5 md:grid-cols-2">
-        <h2 className="text-xl font-extrabold text-slate-900 md:col-span-2">{editId ? 'Edit membership plan' : 'Create membership plan'}</h2>
         <label className="text-sm font-semibold text-slate-700">Plan name<input required maxLength={100} value={form.name} onChange={(event) => setField('name', event.target.value)} className="input-field mt-1" /></label>
         <label className="text-sm font-semibold text-slate-700">Price (₹)<input required type="number" min="0" step="0.01" value={form.price} onChange={(event) => setField('price', event.target.value)} className="input-field mt-1" /></label>
         <label className="text-sm font-semibold text-slate-700">Validity in days<input required type="number" min="1" max="3650" value={form.durationDays} onChange={(event) => setField('durationDays', event.target.value)} className="input-field mt-1" /></label>
