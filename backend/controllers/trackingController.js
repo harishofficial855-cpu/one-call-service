@@ -6,6 +6,7 @@ import { asyncHandler } from '../middleware/errorHandler.js';
 import { sendAdminLeadNotification } from '../services/leadNotifications.js';
 import { generateLeadSummary } from '../services/leadAi.js';
 import { sendProviderLeadNotification } from '../services/providerLeadEmail.js';
+import { publicServiceFilter } from '../services/serviceVisibility.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
@@ -63,7 +64,7 @@ export const createTrackingEvent = asyncHandler(async (req, res) => {
   }
 
   if (eventType === 'provider_click') {
-    const service = await Service.findOne({ _id: providerId, isActive: true })
+    const service = await Service.findOne(publicServiceFilter({ _id: providerId }))
       .select('providerName category serviceLocation address createdBy');
     if (!service) {
       return res.status(404).json({ success: false, message: 'Service provider listing not found' });

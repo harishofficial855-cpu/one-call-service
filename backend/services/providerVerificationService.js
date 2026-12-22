@@ -5,6 +5,7 @@ import ProviderServiceVerificationAudit from '../models/ProviderServiceVerificat
 import Provider from '../models/Provider.js';
 import Service from '../models/Service.js';
 import User from '../models/User.js';
+import { publicServiceFilter } from './serviceVisibility.js';
 
 export const hashEvidence = (value) => {
   if (typeof value !== 'string' || !value.trim()) return '';
@@ -22,10 +23,9 @@ export const validateVerificationServiceIds = async (providerUserId, selectedSer
   if (uniqueIds.length !== selectedServiceIds.length) {
     throw new Error('Duplicate service selections are not allowed.');
   }
-  const query = Service.find({
+  const query = Service.find(publicServiceFilter({
     _id: { $in: uniqueIds },
-    isActive: true,
-  });
+  }));
   if (session) query.session(session);
   const services = await query.lean();
   if (services.length !== uniqueIds.length) {

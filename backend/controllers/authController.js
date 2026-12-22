@@ -252,6 +252,7 @@ export const registerProvider = asyncHandler(async (req, res) => {
       description: description.trim(),
       basePrice: 0,
       isActive: false,
+      approvalStatus: 'Pending',
       providerName,
       phone: normalizedPhone,
       experience: String(experience).trim(),
