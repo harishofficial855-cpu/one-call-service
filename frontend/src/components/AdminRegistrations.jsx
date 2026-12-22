@@ -96,12 +96,6 @@ export default function AdminRegistrations() {
                     <Detail label="Location" value={record.providerProfile?.location} />
                     <Detail label="Description" value={record.providerProfile?.description} />
                     <Detail label="Listings" value={record.services?.map((service) => `${service.name} (${service.isActive ? 'public' : 'hidden'})`).join(', ')} />
-                    <Detail label="Registration fee status" value={record.providerRegistrationPayment?.paymentStatus || 'Not applicable (legacy registration)'} />
-                    <Detail label="Verified payment amount" value={record.providerRegistrationPayment?.paymentAmount !== undefined ? `₹${record.providerRegistrationPayment.paymentAmount} ${record.providerRegistrationPayment.currency || 'INR'}` : ''} />
-                    <Detail label="Cashfree transaction ID" value={record.providerRegistrationPayment?.transactionId} />
-                    <Detail label="Cashfree payment ID" value={record.providerRegistrationPayment?.cashfreePaymentId} />
-                    <Detail label="Cashfree payment link ID" value={record.providerRegistrationPayment?.cashfreeLinkId} />
-                    <Detail label="Payment verified" value={record.providerRegistrationPayment?.paidAt ? new Date(record.providerRegistrationPayment.paidAt).toLocaleString() : ''} />
                   </>
                 )}
                 {record.accountType === 'hospital' && (
@@ -127,6 +121,13 @@ export default function AdminRegistrations() {
                 <Detail label="Registered" value={record.createdAt ? new Date(record.createdAt).toLocaleString() : ''} />
                 {record.rejectionReason && <Detail label="Review note" value={record.rejectionReason} />}
               </div>
+              {record.accountType === 'provider' && (
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <ProviderUploadLink label="Identity document" value={record.providerProfile?.documents?.identity} />
+                  <ProviderUploadLink label="PAN document" value={record.providerProfile?.documents?.pan} />
+                  <ProviderUploadLink label="Service license" value={record.providerProfile?.documents?.license} />
+                </div>
+              )}
               <div className="mt-5 flex flex-wrap gap-2">
                 {record.accountType === 'customer' ? (
                   <button type="button" disabled={busyId === record._id} onClick={() => updateStatus(record, record.isActive ? 'Suspended' : 'Approved')} className="rounded-lg bg-slate-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
@@ -134,7 +135,7 @@ export default function AdminRegistrations() {
                   </button>
                 ) : (
                   <>
-                    <button type="button" disabled={busyId === record._id || (record.accountType === 'provider' && record.providerRegistrationPayment?.paymentStatus === 'Pending')} onClick={() => updateStatus(record, 'Approved')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Approve / verify</button>
+                    <button type="button" disabled={busyId === record._id} onClick={() => updateStatus(record, 'Approved')} className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Approve / verify</button>
                     <button type="button" disabled={busyId === record._id} onClick={() => updateStatus(record, 'Rejected')} className="rounded-lg bg-red-800 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Reject</button>
                     <button type="button" disabled={busyId === record._id} onClick={() => updateStatus(record, 'Suspended')} className="rounded-lg bg-slate-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Suspend</button>
                     {record.status === 'Suspended' && <button type="button" disabled={busyId === record._id} onClick={() => updateStatus(record, 'Approved')} className="rounded-lg border border-slate-500 px-3 py-2 text-xs font-bold text-white">Reactivate</button>}
@@ -153,4 +154,42 @@ export default function AdminRegistrations() {
 function Detail({ label, value }) {
   if (!value) return null;
   return <p><span className="text-slate-500">{label}: </span>{value}</p>;
+}
+
+function ProviderUploadLink({ label, value }) {
+  const [fileUrl, setFileUrl] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const fileId = typeof value === 'string' ? value.split('/').pop() : '';
+
+  useEffect(() => () => {
+    if (fileUrl) URL.revokeObjectURL(fileUrl);
+  }, [fileUrl]);
+
+  if (!/^[a-f\d]{24}$/i.test(fileId)) return null;
+  if (fileUrl) {
+    return <a href={fileUrl} target="_blank" rel="noreferrer" className="text-xs font-bold text-blue-300 underline">{label}</a>;
+  }
+
+  const loadFile = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const { data } = await api.get(`/admin/provider-uploads/${fileId}`, { responseType: 'blob' });
+      setFileUrl(URL.createObjectURL(data));
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || `Unable to load ${label.toLowerCase()}.`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <span className="inline-flex items-center gap-2">
+      <button type="button" disabled={loading} onClick={loadFile} className="text-xs font-bold text-blue-300 underline disabled:opacity-50">
+        {loading ? 'Loading...' : label}
+      </button>
+      {error && <span role="alert" className="text-xs text-red-300">{error}</span>}
+    </span>
+  );
 }

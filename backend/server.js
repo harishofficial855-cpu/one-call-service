@@ -47,13 +47,7 @@ app.set('trust proxy', 1);
 initializeRealtime(httpServer);
 
 app.use(createCorsMiddleware());
-app.use(express.json({
-  verify(req, res, buffer) {
-    if (req.path === '/api/payments/cashfree/provider-registration/webhook') {
-      req.rawBody = Buffer.from(buffer);
-    }
-  },
-}));
+app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
 // Routes

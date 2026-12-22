@@ -329,7 +329,6 @@ export default function AdminProviders() {
             <Detail label="Rejection reason" value={selectedProvider.rejectionReason} />
             <Detail label="Verification" value={displayStatus(selectedProvider.isVerified, 'Verified', 'Pending')} />
             <Detail label="Account status" value={displayStatus(selectedProvider.isActive, 'Active', 'Inactive')} />
-            <Detail label="Registration fee status" value={selectedProvider.registrationPaymentStatus} />
             <Detail label="Registration date" value={formatDate(selectedProvider.createdAt)} />
             <Detail label="Description" value={selectedProvider.description} />
           </dl>

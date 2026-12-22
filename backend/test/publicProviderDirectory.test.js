@@ -146,7 +146,6 @@ test('public provider directory is verified-active only and excludes private fie
     isVerified: true,
     bankDetails: { accountNumber: 'must-not-be-returned' },
     documents: { aadhar: 'must-not-be-returned' },
-    registrationPaymentStatus: 'Paid',
   };
   const listObservation = {};
   const detailObservation = {};
@@ -189,7 +188,7 @@ test('public provider directory is verified-active only and excludes private fie
     assert.equal('bankDetails' in listBody.providers[0], false);
     assert.equal('documents' in listBody.providers[0], false);
     assert.deepEqual(listFilter, { isActive: true, isVerified: true });
-    assert.doesNotMatch(listObservation.select, /bankDetails|documents|registrationPaymentStatus/);
+    assert.doesNotMatch(listObservation.select, /bankDetails|documents/);
     assert.equal(listObservation.populate, 'userId');
     assert.equal(listObservation.populateFields, 'name phone approvalStatus isActive');
 
@@ -200,7 +199,7 @@ test('public provider directory is verified-active only and excludes private fie
     assert.equal('bankDetails' in detailBody.provider, false);
     assert.equal('documents' in detailBody.provider, false);
     assert.deepEqual(detailFilter, { _id: id, isActive: true, isVerified: true });
-    assert.doesNotMatch(detailObservation.select, /bankDetails|documents|registrationPaymentStatus/);
+    assert.doesNotMatch(detailObservation.select, /bankDetails|documents/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     Provider.find = originalFind;

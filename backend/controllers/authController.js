@@ -7,15 +7,14 @@ import { asyncHandler } from '../middleware/errorHandler.js';
 import { signJwtToken } from '../utils/jwt.js';
 import { OAuth2Client } from 'google-auth-library';
 import { isEmailConfigured, sendCustomerPasswordReset } from '../services/email.js';
-import ProviderRegistration from '../models/ProviderRegistration.js';
 import { createNotifications } from '../services/notifications.js';
+import { normalizeProviderPhone } from '../services/providerPhoneOtp.js';
+import { consumeProviderPhoneVerification } from '../services/providerPhoneVerification.js';
 import {
-  CashfreeApiError,
-  CashfreeConfigurationError,
-  PROVIDER_REGISTRATION_FEE,
-} from '../services/cashfree.js';
-import { isProviderRegistrationPaymentSatisfied } from '../services/providerPaymentEligibility.js';
-import { createProviderRegistrationPayment } from '../services/providerRegistrationPayment.js';
+  deleteProviderRegistrationUploads,
+  ProviderUploadValidationError,
+  storeProviderRegistrationUploads,
+} from '../services/providerUploadStorage.js';
 
 const googleOAuthClient = new OAuth2Client();
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -129,15 +128,11 @@ const loginAccount = (expectedRole) => asyncHandler(async (req, res) => {
       message: 'Invalid email or password',
     });
   }
-
-  if (user.role === 'provider') {
-    const provider = await Provider.findOne({ userId: user._id }).select('registrationPaymentStatus');
-    if (provider && !isProviderRegistrationPaymentSatisfied(provider)) {
-      return res.status(403).json({
-        success: false,
-        message: 'Complete the provider registration payment before signing in.',
-      });
-    }
+  if (expectedRole === 'provider' && user.approvalStatus !== 'Approved') {
+    return res.status(403).json({
+      success: false,
+      message: 'Your provider application must be approved before you can sign in.',
+    });
   }
 
   const token = generateToken(user);
@@ -163,10 +158,13 @@ export const login = loginAccount();
 export const loginCustomer = loginAccount('customer');
 export const loginProvider = loginAccount('provider');
 
-export const registerProvider = asyncHandler(async (req, res) => {
+export const createProviderRegistrationHandler = ({
+  storeUploads = storeProviderRegistrationUploads,
+  deleteUploads = deleteProviderRegistrationUploads,
+} = {}) => asyncHandler(async (req, res) => {
   const {
     firstName, lastName, name, phone, email, password, confirmPassword,
-    serviceCategory, experience, location, description,
+    serviceCategory, experience, location, description, phoneVerificationToken,
   } = req.body || {};
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   const normalizedPhone = typeof phone === 'string' ? phone.trim() : '';
@@ -176,6 +174,7 @@ export const registerProvider = asyncHandler(async (req, res) => {
     !providerName ||
     !EMAIL_PATTERN.test(normalizedEmail) ||
     !/^[+()\d\s-]{7,30}$/.test(normalizedPhone) ||
+    !normalizeProviderPhone(normalizedPhone) ||
     typeof password !== 'string' ||
     typeof confirmPassword !== 'string' ||
     typeof serviceCategory !== 'string' ||
@@ -204,6 +203,9 @@ export const registerProvider = asyncHandler(async (req, res) => {
   if (password !== confirmPassword) {
     return res.status(400).json({ success: false, message: 'Passwords do not match' });
   }
+  if (!req.files?.profilePhoto?.[0] || !req.files?.identityDocument?.[0]) {
+    return res.status(400).json({ success: false, message: 'A profile image and identity document are required.' });
+  }
   const [userEmail, hospitalEmail, doctorEmail, userPhone, hospitalPhone, doctorPhone] = await Promise.all([
     User.exists({ email: normalizedEmail }),
     Hospital.exists({ email: normalizedEmail }),
@@ -215,10 +217,17 @@ export const registerProvider = asyncHandler(async (req, res) => {
   if (userEmail || hospitalEmail || doctorEmail) return res.status(409).json({ success: false, message: 'Email already registered' });
   if (userPhone || hospitalPhone || doctorPhone) return res.status(409).json({ success: false, message: 'Phone number already registered' });
 
+  const phoneVerified = await consumeProviderPhoneVerification(
+    normalizeProviderPhone(normalizedPhone),
+    phoneVerificationToken
+  );
+  if (!phoneVerified) {
+    return res.status(403).json({ success: false, message: 'Verify this mobile number before submitting the application.' });
+  }
+
   let user;
   let provider;
-  let registration;
-  let paymentLink;
+  let uploadReferences;
   try {
     user = await User.create({
       name: providerName,
@@ -230,6 +239,9 @@ export const registerProvider = asyncHandler(async (req, res) => {
       role: 'provider',
       approvalStatus: 'Pending',
     });
+    uploadReferences = await storeUploads(req.files, user._id);
+    user.profilePhoto = uploadReferences.profilePhoto;
+    await user.save();
     const category = SERVICE_CATEGORIES.includes(serviceCategory) ? serviceCategory : 'Other';
     provider = await Provider.create({
       userId: user._id,
@@ -240,7 +252,7 @@ export const registerProvider = asyncHandler(async (req, res) => {
       description: description.trim(),
       isVerified: false,
       isActive: true,
-      registrationPaymentStatus: 'Pending',
+      documents: uploadReferences.documents,
     });
     await Service.create({
       name: `${serviceCategory} Service`,
@@ -253,29 +265,21 @@ export const registerProvider = asyncHandler(async (req, res) => {
       experience: String(experience).trim(),
       serviceLocation: location.trim(),
       address: location.trim(),
+      profilePhoto: uploadReferences.profilePhoto,
       createdBy: user._id,
     });
-    ({ registration, paymentLink } = await createProviderRegistrationPayment({
-      userId: user._id,
-      providerId: provider._id,
-      customer: {
-        name: providerName,
-        phone: normalizedPhone,
-        email: normalizedEmail,
-      },
-    }));
     const admins = await User.find({ role: 'admin', isActive: true }).select('_id');
     await createNotifications(admins.map(({ _id }) => ({
       userId: _id,
       type: 'Provider Registration',
       title: 'New provider registration',
-      message: `${providerName} registered for ${serviceCategory}; payment is pending verification.`,
+      message: `${providerName} submitted a ${serviceCategory} provider application for review.`,
       bookingId: undefined,
     })));
 
     return res.status(201).json({
       success: true,
-      message: 'Continue to Cashfree to pay the ₹1,000 provider registration fee. Admin approval follows payment verification.',
+      message: 'Provider application submitted for admin review.',
       user: {
         id: user._id,
         name: user.name,
@@ -284,30 +288,32 @@ export const registerProvider = asyncHandler(async (req, res) => {
         role: user.role,
         approvalStatus: user.approvalStatus,
       },
-      provider: { id: provider._id, serviceCategory, location: provider.location },
-      payment: {
-        amount: PROVIDER_REGISTRATION_FEE,
-        currency: 'INR',
-        status: registration.paymentStatus,
-        paymentUrl: paymentLink.paymentUrl,
-      },
+      provider: { id: provider._id, serviceCategory, location: provider.location, approvalStatus: 'Pending' },
     });
   } catch (error) {
     if (user?._id) {
       await Promise.all([
-        ProviderRegistration.deleteMany({ userId: user._id }),
         Service.deleteMany({ createdBy: user._id }),
         Provider.deleteOne({ userId: user._id }),
         User.deleteOne({ _id: user._id }),
       ]);
     }
+    if (uploadReferences) {
+      try {
+        await deleteUploads(uploadReferences);
+      } catch (cleanupError) {
+        console.error('Provider registration upload cleanup failed.', cleanupError);
+      }
+    }
     if (error.code === 11000) return res.status(409).json({ success: false, message: 'Email or phone already registered' });
-    if (error instanceof CashfreeConfigurationError || error instanceof CashfreeApiError) {
+    if (error instanceof ProviderUploadValidationError) {
       return res.status(error.statusCode).json({ success: false, message: error.message });
     }
     throw error;
   }
 });
+
+export const registerProvider = createProviderRegistrationHandler();
 
 export const loginWithGoogle = asyncHandler(async (req, res) => {
   const idToken = req.body?.credential;

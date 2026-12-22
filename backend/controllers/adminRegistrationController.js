@@ -4,7 +4,6 @@ import Hospital from '../models/Hospital.js';
 import Provider from '../models/Provider.js';
 import Service from '../models/Service.js';
 import User from '../models/User.js';
-import ProviderRegistration from '../models/ProviderRegistration.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
 const REGISTRATION_ROLES = ['customer', 'provider', 'hospital', 'doctor'];
@@ -31,18 +30,14 @@ export const getRegistrations = asyncHandler(async (req, res) => {
     if (status === 'Suspended') userQuery.isActive = false;
     else if (status) userQuery.approvalStatus = status;
     if (regex) userQuery.$or = [{ name: regex }, { email: regex }, { phone: regex }];
-    const users = await User.find(userQuery).select('-password -googleId').sort({ createdAt: -1 }).limit(500).lean();
+    const users = await User.find(userQuery).select('-password -googleId -profilePhoto').sort({ createdAt: -1 }).limit(500).lean();
     const providers = users.filter((user) => user.role === 'provider');
     const providerIds = providers.map((user) => user._id);
-    const [profiles, services, paymentRegistrations] = await Promise.all([
-      Provider.find({ userId: { $in: providerIds } }).select('-bankDetails -documents').lean(),
+    const [profiles, services] = await Promise.all([
+      Provider.find({ userId: { $in: providerIds } }).select('-bankDetails').lean(),
       Service.find({ createdBy: { $in: providerIds } }).select('name category description serviceLocation isActive createdBy').lean(),
-      ProviderRegistration.find({ userId: { $in: providerIds } })
-        .select('userId amount currency paymentStatus cashfreeLinkId cashfreeCfLinkId paymentAmount cashfreePaymentId transactionId cashfreeOrderId paidAt')
-        .lean(),
     ]);
     const profileByUser = new Map(profiles.map((profile) => [profile.userId.toString(), profile]));
-    const registrationByUser = new Map(paymentRegistrations.map((registration) => [registration.userId.toString(), registration]));
     const servicesByUser = new Map();
     services.forEach((service) => {
       const key = service.createdBy.toString();
@@ -55,7 +50,6 @@ export const getRegistrations = asyncHandler(async (req, res) => {
       accountType: user.role,
       status: user.isActive ? user.approvalStatus : 'Suspended',
       providerProfile: profileByUser.get(user._id.toString()) || null,
-      providerRegistrationPayment: registrationByUser.get(user._id.toString()) || null,
       services: servicesByUser.get(user._id.toString()) || [],
     }));
   }
@@ -127,13 +121,6 @@ export const updateRegistrationStatus = asyncHandler(async (req, res) => {
   const reason = approvalStatus === 'Rejected' && typeof rejectionReason === 'string' ? rejectionReason.trim() : '';
 
   if (role === 'provider') {
-    const providerRegistration = await ProviderRegistration.findOne({ userId: id }).select('paymentStatus');
-    if (approvalStatus === 'Approved' && providerRegistration && providerRegistration.paymentStatus !== 'Paid') {
-      return res.status(409).json({
-        success: false,
-        message: 'Provider registration payment must be verified before approval.',
-      });
-    }
     const user = await User.findOneAndUpdate(
       { _id: id, role: 'provider' },
       { approvalStatus, rejectionReason: reason, isActive: active },
@@ -143,7 +130,6 @@ export const updateRegistrationStatus = asyncHandler(async (req, res) => {
     await Promise.all([
       Provider.updateOne({ userId: user._id }, { isVerified: approvalStatus === 'Approved', isActive: active }),
       Service.updateMany({ createdBy: user._id }, { isActive: approvalStatus === 'Approved' && active }),
-      ProviderRegistration.updateOne({ userId: user._id }, { approvalStatus }),
     ]);
     return res.status(200).json({ success: true, registration: user, status: active ? approvalStatus : 'Suspended' });
   }

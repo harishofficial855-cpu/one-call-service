@@ -145,24 +145,16 @@ npm run dev
 
 The frontend will start at: **http://localhost:5173**
 
-### Provider Registration Payments (Cashfree)
+### Provider Registration
 
-Provider registration requires a server-created ₹1,000 INR Cashfree payment
-link. Copy the Cashfree variables from `backend/.env.example` into the backend
-deployment environment only. Use Cashfree sandbox credentials and
-`CASHFREE_ENVIRONMENT=sandbox` until you have completed a real sandbox checkout
-and verified its signed webhook. Set `CASHFREE_RETURN_URL` to the exact HTTPS
-frontend route `/provider/registration/payment`, and `PUBLIC_API_URL` to the
-HTTPS backend origin. Configure Cashfree to send payment-link webhooks to
-`/api/payments/cashfree/provider-registration/webhook`.
-
-The registration endpoint returns a payment URL, but no provider account is
-marked paid from browser redirects. The status page and signed webhook both
-retrieve the payment link from Cashfree and verify its registration ID, INR
-amount, and paid state before persisting payment. Never use frontend environment
-variables for Cashfree credentials. Live payments are not verified until the
-merchant credentials, webhook delivery, and sandbox/production account settings
-have been tested in the deployment environment.
+Provider applications are submitted without a payment step. Provider registration
+requires a verified Indian mobile number, a profile image, and an identity
+document; administrators review each application before approval. Configure
+`MSG91_AUTH_KEY` and `MSG91_OTP_TEMPLATE_ID` in the backend environment for
+mobile verification. Keep the MSG91 key server-side, and configure the MSG91 OTP
+template and its expiry in the MSG91 dashboard. Uploaded identity files are
+stored in the `providerUploads` GridFS bucket and are accessible to the provider
+and active administrators only.
 
 ### Bookings, Provider Requests, and Reviews
 
@@ -523,6 +515,9 @@ the backend service and include this collection in secure backups.
 - `GET /api/auth/me` - Get current user profile
 - `PUT /api/auth/profile` - Update profile
 - `PUT /api/auth/change-password` - Change password
+- `POST /api/auth/provider/phone-otp/request` - Send provider registration OTP through MSG91
+- `POST /api/auth/provider/phone-otp/verify` - Verify OTP and issue a one-use registration token
+- `POST /api/auth/provider/register` - Submit a multipart provider application
 
 ### Services
 - `GET /api/services` - Get all services

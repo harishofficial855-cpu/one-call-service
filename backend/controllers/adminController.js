@@ -372,7 +372,7 @@ export const getCustomerById = asyncHandler(async (req, res) => {
 export const getAllProviders = asyncHandler(async (req, res) => {
   const [profiles, providerUsers, legacyServices, verifications] = await Promise.all([
     Provider.find()
-      .select('userId serviceCategory experience description specialization location serviceLocations availability rating reviewCount completedJobs isVerified registrationPaymentStatus registrationPaidAt isActive createdAt updatedAt')
+      .select('userId serviceCategory experience description specialization location serviceLocations availability rating reviewCount completedJobs isVerified isActive createdAt updatedAt')
       .populate('userId', 'name email phone approvalStatus rejectionReason')
       .sort({ createdAt: -1 })
       .lean(),
@@ -434,7 +434,6 @@ export const getAllProviders = asyncHandler(async (req, res) => {
         approvalStatus: user.approvalStatus ?? null,
         isVerified: null,
         isActive: user.isActive ?? null,
-        registrationPaymentStatus: null,
       };
     });
   const providers = [
@@ -454,8 +453,6 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       reviewCount: profile.reviewCount,
       completedJobs: profile.completedJobs,
       isVerified: profile.isVerified,
-      registrationPaymentStatus: profile.registrationPaymentStatus,
-      registrationPaidAt: profile.registrationPaidAt,
       isActive: profile.isActive,
       createdAt: profile.createdAt,
       updatedAt: profile.updatedAt,

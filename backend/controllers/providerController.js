@@ -5,9 +5,6 @@ import Booking from '../models/Booking.js';
 import User from '../models/User.js';
 import { getProviderReviewStats } from '../services/reviewStats.js';
 import { createNotifications } from '../services/notifications.js';
-import { CashfreeApiError, CashfreeConfigurationError, PROVIDER_REGISTRATION_FEE } from '../services/cashfree.js';
-import { createProviderRegistrationPayment } from '../services/providerRegistrationPayment.js';
-import { isProviderRegistrationPaymentSatisfied } from '../services/providerPaymentEligibility.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
 import { mapLegacyProvider } from '../services/legacyProviderMapper.js';
@@ -57,43 +54,21 @@ export const createProviderProfile = asyncHandler(async (req, res) => {
     location,
     serviceLocations: serviceLocations || [location],
     availability,
-    registrationPaymentStatus: 'Pending',
   });
-  let registration;
-  let paymentLink;
-  try {
-    await provider.save();
-    ({ registration, paymentLink } = await createProviderRegistrationPayment({
-      userId: user._id,
-      providerId: provider._id,
-      customer: user,
-    }));
-  } catch (error) {
-    await Provider.deleteOne({ _id: provider._id });
-    if (error instanceof CashfreeConfigurationError || error instanceof CashfreeApiError) {
-      return res.status(error.statusCode).json({ success: false, message: error.message });
-    }
-    throw error;
-  }
+  await provider.save();
 
   const admins = await User.find({ role: 'admin', isActive: true }).select('_id');
   await createNotifications(admins.map(({ _id }) => ({
     userId: _id,
     type: 'Provider Registration',
     title: 'New provider registration',
-    message: `${user.name} registered for ${serviceCategory}; payment is pending verification.`,
+    message: `${user.name} submitted a ${serviceCategory} provider application for review.`,
   })));
 
   return res.status(201).json({
     success: true,
-    message: 'Continue to Cashfree to pay the ₹1,000 provider registration fee. Admin approval follows payment verification.',
+    message: 'Provider application submitted for admin review.',
     provider,
-    payment: {
-      amount: PROVIDER_REGISTRATION_FEE,
-      currency: 'INR',
-      status: registration.paymentStatus,
-      paymentUrl: paymentLink.paymentUrl,
-    },
   });
 });
 
@@ -250,7 +225,7 @@ export const getProviderBookings = asyncHandler(async (req, res) => {
     });
   }
 
-  if (!provider.isActive || !provider.isVerified || !isProviderRegistrationPaymentSatisfied(provider)) {
+  if (!provider.isActive || !provider.isVerified) {
     return res.status(403).json({ success: false, message: 'Provider account is not approved for booking requests.' });
   }
 
@@ -306,7 +281,7 @@ export const acceptBooking = asyncHandler(async (req, res) => {
     });
   }
 
-  if (!provider.isActive || !provider.isVerified || !isProviderRegistrationPaymentSatisfied(provider)) {
+  if (!provider.isActive || !provider.isVerified) {
     return res.status(403).json({ success: false, message: 'Provider account is not approved to accept bookings.' });
   }
 
@@ -355,7 +330,7 @@ export const rejectBooking = asyncHandler(async (req, res) => {
 
   const provider = await Provider.findOne({ userId: req.user.id });
   if (!provider) return res.status(404).json({ success: false, message: 'Provider profile not found.' });
-  if (!provider.isActive || !provider.isVerified || !isProviderRegistrationPaymentSatisfied(provider)) {
+  if (!provider.isActive || !provider.isVerified) {
     return res.status(403).json({ success: false, message: 'Provider account is not approved to manage bookings.' });
   }
 
@@ -417,7 +392,7 @@ export const updateProviderBookingStatus = asyncHandler(async (req, res) => {
 
   const provider = await Provider.findOne({ userId: req.user.id });
   if (!provider) return res.status(404).json({ success: false, message: 'Provider profile not found.' });
-  if (!provider.isActive || !provider.isVerified || !isProviderRegistrationPaymentSatisfied(provider)) {
+  if (!provider.isActive || !provider.isVerified) {
     return res.status(403).json({ success: false, message: 'Provider account is not approved to update bookings.' });
   }
 

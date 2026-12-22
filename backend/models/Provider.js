@@ -66,12 +66,6 @@ const providerSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    registrationPaymentStatus: {
-      type: String,
-      enum: ['NotRequired', 'Pending', 'Paid', 'Failed'],
-      default: 'NotRequired',
-    },
-    registrationPaidAt: Date,
     isActive: {
       type: Boolean,
       default: true,
@@ -82,6 +76,7 @@ const providerSchema = new mongoose.Schema(
       accountHolderName: String,
     },
     documents: {
+      identity: String,
       aadhar: String,
       pan: String,
       license: String,

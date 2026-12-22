@@ -10,6 +10,7 @@ import {
   updateProviderBookingStatus,
   getAllProviders,
 } from '../controllers/providerController.js';
+import { getOwnProviderUpload } from '../controllers/providerUploadController.js';
 import { authMiddleware, roleMiddleware } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -21,6 +22,7 @@ router.post('/bookings/accept', authMiddleware, roleMiddleware('provider'), acce
 router.post('/bookings/reject', authMiddleware, roleMiddleware('provider'), rejectBooking);
 router.put('/bookings/:bookingId/status', authMiddleware, roleMiddleware('provider'), updateProviderBookingStatus);
 router.get('/', getAllProviders);
+router.get('/uploads/:id', authMiddleware, roleMiddleware('provider'), getOwnProviderUpload);
 router.get('/:id', getProviderById);
 router.put('/', authMiddleware, roleMiddleware('provider'), updateProviderProfile);
 
