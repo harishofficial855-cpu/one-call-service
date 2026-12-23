@@ -1,19 +1,43 @@
 const normalize = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
-export const MIN_PUBLIC_PROVIDER_WORKS = 7;
 
-export const hasCompleteProviderCatalog = (provider) => (
-  Array.isArray(provider.works) && provider.works.length >= MIN_PUBLIC_PROVIDER_WORKS
+export const getPublicProviderWorks = (provider) => (
+  Array.isArray(provider.works)
+    ? provider.works.filter((work) => (
+      typeof work?.name === 'string' &&
+      work.name.trim().length > 0 &&
+      Number.isFinite(Number(work.basePrice)) &&
+      Number(work.basePrice) > 0 &&
+      work.isActive !== false &&
+      work.isDeleted !== true &&
+      work.moderationStatus !== 'Suspended' &&
+      (!work.approvalStatus || work.approvalStatus === 'Approved')
+    ))
+    : []
+);
+
+export const hasPublicWorks = (provider) => getPublicProviderWorks(provider).length > 0;
+
+export const getPublicProviderCategory = (provider) => (
+  (typeof provider.serviceCategory === 'string' && provider.serviceCategory.trim())
+    || getPublicProviderWorks(provider).find((work) => typeof work.category === 'string' && work.category.trim())?.category
+    || ''
 );
 
 const isPublicProviderEligible = (provider) => (
   provider.isActive === true &&
-  hasCompleteProviderCatalog(provider) &&
+  provider.approvalStatus === 'Approved' &&
+  hasPublicWorks(provider) &&
   (
-    provider.registrationSource === 'Legacy user registration'
-      ? !['Pending', 'Rejected'].includes(provider.approvalStatus)
-      : provider.isVerified === true
+    provider.registrationSource === 'Legacy user registration' ||
+    provider.isVerified === true
   )
 );
+
+const getProviderLocations = (provider) => [
+  provider.location,
+  ...(Array.isArray(provider.serviceLocations) ? provider.serviceLocations : []),
+  ...getPublicProviderWorks(provider).map((work) => work.serviceLocation),
+].filter((value) => typeof value === 'string' && value.trim());
 
 export const filterPublicProviders = (providers, { search = '', category = '', location = '' } = {}) => {
   const query = normalize(search);
@@ -22,29 +46,31 @@ export const filterPublicProviders = (providers, { search = '', category = '', l
 
   return providers.filter((provider) => {
     if (!isPublicProviderEligible(provider)) return false;
-    if (['Pending', 'Rejected'].includes(provider.approvalStatus)) return false;
 
-    const name = normalize(provider.userId?.name);
-    const providerCategory = normalize(provider.serviceCategory);
-    const locations = [provider.location, ...(Array.isArray(provider.serviceLocations) ? provider.serviceLocations : [])]
-      .map(normalize)
-      .filter(Boolean);
+    const works = getPublicProviderWorks(provider);
+    const providerCategory = getPublicProviderCategory(provider);
+    const searchable = [
+      provider.userId?.name,
+      providerCategory,
+      ...works.flatMap((work) => [work.name, work.category]),
+    ].map(normalize);
+    const locations = getProviderLocations(provider).map(normalize);
 
-    return (!query || name.includes(query))
-      && (!selectedCategory || providerCategory === selectedCategory)
+    return (!query || searchable.some((value) => value.includes(query)))
+      && (!selectedCategory || normalize(providerCategory) === selectedCategory || works.some((work) => normalize(work.category) === selectedCategory))
       && (!selectedLocation || locations.includes(selectedLocation));
   });
 };
 
 export const getPublicProviderCategories = (providers) => [...new Set(
   providers.filter(isPublicProviderEligible)
-    .map((provider) => provider.serviceCategory)
+    .flatMap((provider) => [
+      getPublicProviderCategory(provider),
+      ...getPublicProviderWorks(provider).map((work) => work.category),
+    ])
     .filter((value) => typeof value === 'string' && value.trim())
 )].sort((left, right) => left.localeCompare(right));
 
 export const getPublicProviderLocations = (providers) => [...new Set(
-  providers.filter(isPublicProviderEligible).flatMap((provider) => [
-    provider.location,
-    ...(Array.isArray(provider.serviceLocations) ? provider.serviceLocations : []),
-  ]).filter((value) => typeof value === 'string' && value.trim())
+  providers.filter(isPublicProviderEligible).flatMap(getProviderLocations)
 )].sort((left, right) => left.localeCompare(right));

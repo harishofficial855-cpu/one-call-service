@@ -37,8 +37,9 @@ test('public provider directory includes approved legacy users and excludes pend
     role: 'provider',
     isActive: true,
     approvalStatus: 'Approved',
-    serviceCategory: 'Plumber',
+    serviceCategory: 'House Cleaning',
     serviceLocation: 'Warangal',
+    serviceDescription: 'Untrusted top-level service description',
     createdAt: new Date('2026-01-01'),
   };
   const legacyMissingApproval = {
@@ -64,31 +65,66 @@ test('public provider directory includes approved legacy users and excludes pend
     isActive: true,
     approvalStatus: 'Rejected',
   };
+  const unverifiedProfileUser = {
+    _id: '507f1f77bcf86cd799439025',
+    name: 'Unverified Profile User',
+    phone: '9988776653',
+    role: 'provider',
+    isActive: true,
+    approvalStatus: 'Approved',
+  };
+  const unverifiedProfile = {
+    _id: '507f1f77bcf86cd799439026',
+    userId: unverifiedProfileUser,
+    isActive: true,
+    isVerified: false,
+  };
 
-  Provider.find = () => queryFor([], {});
+  const serviceFilterObservation = {};
+  Provider.find = () => queryFor([unverifiedProfile], {});
   User.find = (filter) => {
-    if (filter.role === 'provider' && filter.isActive === undefined) {
-      return queryFor([legacyApproved, legacyMissingApproval, pending, rejected], {});
-    }
     assert.deepEqual(filter, {
       role: 'provider',
       isActive: true,
-      approvalStatus: { $nin: ['Pending', 'Rejected'] },
+      approvalStatus: 'Approved',
     });
-    return queryFor([legacyApproved, legacyMissingApproval, pending, rejected], {});
+    return queryFor([legacyApproved, legacyMissingApproval, pending, rejected, unverifiedProfileUser], {});
   };
-  Service.find = () => queryFor([{
-    _id: '507f1f77bcf86cd799439031',
-    name: 'Bathroom cleaning',
-    createdBy: '507f1f77bcf86cd799439022',
-    category: 'House Cleaning',
-    description: 'Existing service description',
-    basePrice: 450,
-    isActive: true,
-    experience: '6 years',
-    serviceLocation: 'Hanamkonda',
-    providerName: 'Legacy Provider',
-  }], {});
+  Service.find = (filter) => {
+    serviceFilterObservation.filter = filter;
+    return queryFor([
+      {
+        _id: '507f1f77bcf86cd799439031',
+        name: 'Fan repair',
+        createdBy: legacyApproved._id,
+        category: 'Electrical Services',
+        description: 'Existing service description',
+        basePrice: 450,
+        isActive: true,
+        experience: '6 years',
+        serviceLocation: 'Warangal',
+        providerName: 'Original Provider',
+      },
+      {
+        _id: '507f1f77bcf86cd799439032',
+        name: 'Wrong-owner service',
+        createdBy: '507f1f77bcf86cd799439099',
+        category: 'Electrical Services',
+        basePrice: 500,
+        isActive: true,
+        providerName: 'Original Provider',
+        phone: legacyApproved.phone,
+      },
+      {
+        _id: '507f1f77bcf86cd799439033',
+        name: 'Unverified profile work',
+        createdBy: unverifiedProfileUser._id,
+        category: 'Plumber',
+        basePrice: 300,
+        isActive: true,
+      },
+    ], {});
+  };
   ProviderServiceVerification.find = () => queryFor([], {});
   Review.aggregate = async () => [];
 
@@ -103,19 +139,24 @@ test('public provider directory includes approved legacy users and excludes pend
     const response = await fetch(`http://127.0.0.1:${server.address().port}/api/providers`);
     assert.equal(response.status, 200);
     const body = await response.json();
-    assert.equal(body.count, 2);
+    assert.equal(body.count, 1);
     assert.deepEqual(body.providers.map((provider) => provider.userId.name), [
-      'Legacy Provider',
       'Original Provider',
     ]);
     assert.equal(body.providers.every((provider) => provider.isActive === true), true);
     assert.equal(body.providers.every((provider) => provider.isVerified === false), true);
-    const legacy = body.providers.find((provider) => provider.userId.name === 'Legacy Provider');
-    assert.equal(legacy.serviceCategory, '');
-    assert.equal(legacy.experience, '');
-    assert.equal(legacy.description, '');
-    assert.equal(legacy.location, '');
-    assert.deepEqual(legacy.works, []);
+    const legacy = body.providers[0];
+    assert.equal(legacy._id, legacyApproved._id);
+    assert.equal(legacy.serviceCategory, 'Electrical Services');
+    assert.equal(legacy.description, 'Existing service description');
+    assert.equal(legacy.location, 'Warangal');
+    assert.equal(legacy.works.length, 1);
+    assert.equal(legacy.works[0]._id, '507f1f77bcf86cd799439031');
+    assert.equal(legacy.works[0].basePrice, 450);
+    assert.equal(serviceFilterObservation.filter.createdBy.$in.includes(legacyApproved._id), true);
+    assert.equal(serviceFilterObservation.filter.createdBy.$in.includes(unverifiedProfileUser._id), false);
+    assert.deepEqual(serviceFilterObservation.filter.basePrice, { $gt: 0 });
+    assert.equal(serviceFilterObservation.filter.isActive, true);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     Provider.find = originalProviderFind;
@@ -142,6 +183,8 @@ test('public provider directory is verified-active only and excludes private fie
       phone: '+919876543210',
       email: 'private@example.test',
       password: 'must-not-be-returned',
+      approvalStatus: 'Approved',
+      isActive: true,
     },
     serviceCategory: 'Plumber',
     location: 'Warangal',
@@ -166,7 +209,14 @@ test('public provider directory is verified-active only and excludes private fie
     return queryFor(profile, detailObservation);
   };
   User.find = () => queryFor([], {});
-  Service.find = () => queryFor([], {});
+  Service.find = () => queryFor([{
+    _id: '507f1f77bcf86cd799439013',
+    name: 'Tap repair',
+    category: 'Plumber',
+    basePrice: 249,
+    createdBy: profile.userId._id,
+    isActive: true,
+  }], {});
   ProviderServiceVerification.find = () => queryFor([], {});
   Review.aggregate = async () => [{ _id: id, rating: 4.5, reviewCount: 2 }];
 
@@ -186,13 +236,15 @@ test('public provider directory is verified-active only and excludes private fie
     const listBody = await listResponse.json();
     assert.equal(listBody.count, 1);
     assert.equal(listBody.providers[0].userId.name, 'Public Provider');
+    assert.equal(listBody.providers[0].works.length, 1);
+    assert.equal(listBody.providers[0].works[0].basePrice, 249);
     assert.equal(listBody.providers[0].userId.phone, '+919876543210');
     assert.equal(listBody.providers[0].rating, 4.5);
     assert.equal('email' in listBody.providers[0].userId, false);
     assert.equal('password' in listBody.providers[0].userId, false);
     assert.equal('bankDetails' in listBody.providers[0], false);
     assert.equal('documents' in listBody.providers[0], false);
-    assert.deepEqual(listFilter, { isActive: true, isVerified: true });
+    assert.equal(listFilter, undefined);
     assert.doesNotMatch(listObservation.select, /bankDetails|documents/);
     assert.equal(listObservation.populate, 'userId');
     assert.equal(listObservation.populateFields, 'name phone approvalStatus isActive');

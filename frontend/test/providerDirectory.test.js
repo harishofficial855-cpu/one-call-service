@@ -14,74 +14,100 @@ const providers = [
     serviceCategory: 'Plumber',
     location: 'Warangal',
     serviceLocations: ['Hanamkonda'],
-    works: Array.from({ length: 7 }, (_, index) => ({ _id: `work-${index}` })),
+    works: [{ _id: 'work-1', name: 'Tap repair', category: 'Plumber', basePrice: 149, serviceLocation: 'Hanamkonda' }],
+    approvalStatus: 'Approved',
     isActive: true,
     isVerified: true,
   },
   {
     _id: 'unverified',
-    userId: { name: 'Pending Provider' },
+    userId: { name: 'Unverified Provider' },
     serviceCategory: 'Plumber',
     location: 'Warangal',
+    works: [{ _id: 'unverified-work', name: 'Pipe repair', basePrice: 200 }],
+    approvalStatus: 'Approved',
     isActive: true,
     isVerified: false,
-    works: Array.from({ length: 7 }, (_, index) => ({ _id: `unverified-work-${index}` })),
   },
   {
     _id: 'inactive',
     userId: { name: 'Inactive Provider' },
     serviceCategory: 'Cleaner',
     location: 'Kazipet',
+    works: [{ _id: 'inactive-work', name: 'Room cleaning', basePrice: 200 }],
+    approvalStatus: 'Approved',
     isActive: false,
     isVerified: true,
-    works: Array.from({ length: 7 }, (_, index) => ({ _id: `inactive-work-${index}` })),
   },
   {
-    _id: 'incomplete-catalog',
-    userId: { name: 'Incomplete Provider' },
+    _id: 'one-work',
+    userId: { name: 'One Work Provider' },
     serviceCategory: 'Electrician',
     location: 'Hyderabad',
+    works: [{ _id: 'one-work-service', name: 'Fan repair', category: 'Electrician', basePrice: 299 }],
+    approvalStatus: 'Approved',
     isActive: true,
     isVerified: true,
-    works: Array.from({ length: 6 }, (_, index) => ({ _id: `incomplete-work-${index}` })),
+  },
+  {
+    _id: 'legacy-one-work',
+    userId: { name: 'Legacy Provider' },
+    serviceCategory: 'Plumber',
+    location: 'Warangal',
+    works: [{ _id: 'legacy-work', name: 'Drain clearing', category: 'Plumber', basePrice: 349 }],
+    approvalStatus: 'Approved',
+    isActive: true,
+    isVerified: false,
+    registrationSource: 'Legacy user registration',
+  },
+  {
+    _id: 'unapproved',
+    userId: { name: 'Unapproved Provider' },
+    serviceCategory: 'Plumber',
+    location: 'Warangal',
+    works: [{ _id: 'unapproved-work', name: 'Leak repair', basePrice: 249 }],
+    approvalStatus: 'Pending',
+    isActive: true,
+    isVerified: true,
+  },
+  {
+    _id: 'invalid-price',
+    userId: { name: 'Unpriced Provider' },
+    serviceCategory: 'Plumber',
+    location: 'Warangal',
+    works: [{ _id: 'unpriced-work', name: 'Tap repair', basePrice: 0 }],
+    approvalStatus: 'Approved',
+    isActive: true,
+    isVerified: true,
   },
 ];
 
-test('public provider filtering only returns verified active records matching filters', () => {
+test('public provider filters match work name, category, and location', () => {
   assert.deepEqual(filterPublicProviders(providers, {
-    search: 'ravi',
+    search: 'tap repair',
     category: 'plumber',
     location: 'hanamkonda',
   }).map(({ _id }) => _id), ['verified-1']);
-  assert.deepEqual(filterPublicProviders(providers, { search: 'pending' }), []);
-  assert.deepEqual(filterPublicProviders(providers).map(({ _id }) => _id), ['verified-1']);
-  assert.deepEqual(getPublicProviderCategories(providers), ['Plumber']);
-  assert.deepEqual(getPublicProviderLocations(providers), ['Hanamkonda', 'Warangal']);
+  assert.deepEqual(filterPublicProviders(providers, { search: 'fan repair' }).map(({ _id }) => _id), ['one-work']);
+  assert.deepEqual(getPublicProviderCategories(providers), ['Electrician', 'Plumber']);
+  assert.deepEqual(getPublicProviderLocations(providers), ['Hanamkonda', 'Hyderabad', 'Warangal']);
 });
 
-test('approved active legacy providers remain visible only with complete work catalogs', () => {
-  const legacyProviders = Array.from({ length: 25 }, (_, index) => ({
-    _id: `legacy-${index + 1}`,
-    userId: { name: `Legacy Provider ${index + 1}`, phone: `900000000${index}` },
+test('one approved active work is sufficient and invalid works are ignored', () => {
+  const provider = {
+    _id: 'single-valid-work',
+    userId: { name: 'Single Work Provider' },
     serviceCategory: 'Plumber',
-    location: 'Warangal',
-    works: Array.from({ length: 7 }, (_, workIndex) => ({ _id: `legacy-${index + 1}-work-${workIndex + 1}` })),
-    isActive: true,
     approvalStatus: 'Approved',
-    registrationSource: 'Legacy user registration',
-  }));
-  legacyProviders.push({
-    _id: 'legacy-incomplete',
-    userId: { name: 'Incomplete Legacy Provider' },
-    serviceCategory: 'Plumber',
-    location: 'Warangal',
-    works: Array.from({ length: 6 }, (_, index) => ({ _id: `incomplete-work-${index + 1}` })),
     isActive: true,
-    approvalStatus: 'Approved',
-    registrationSource: 'Legacy user registration',
-  });
-
-  assert.equal(filterPublicProviders(legacyProviders).length, 25);
+    isVerified: true,
+    works: [
+      { _id: 'empty-name', name: '  ', basePrice: 100 },
+      { _id: 'zero-price', name: 'Tap repair', basePrice: 0 },
+      { _id: 'valid-work', name: 'Tap repair', basePrice: 100 },
+    ],
+  };
+  assert.deepEqual(filterPublicProviders([provider]).map(({ _id }) => _id), ['single-valid-work']);
 });
 
 test('provider contact links use the actual phone number for calls and WhatsApp', () => {

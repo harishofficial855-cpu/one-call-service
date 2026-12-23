@@ -154,7 +154,7 @@ export default function ProviderWorksManager({ mode = 'provider', providerUserId
       </header>
 
       <p className="mt-3 rounded-lg border border-amber-400/20 bg-amber-500/5 p-3 text-xs leading-5 text-amber-100">
-        Build the provider’s real catalog with at least 7 active, priced works (10 recommended). Customer cards stay hidden until then. No sample names or prices are generated.
+        Add real works with fixed INR prices. A provider becomes visible to customers when at least one approved, active work is published. No sample names or prices are generated.
       </p>
       {error && <p role="alert" className="mt-3 rounded-lg border border-red-500/30 bg-red-950/40 p-3 text-sm text-red-200">{error}</p>}
       {message && <p role="status" className="mt-3 rounded-lg border border-emerald-500/30 bg-emerald-950/30 p-3 text-sm text-emerald-200">{message}</p>}
