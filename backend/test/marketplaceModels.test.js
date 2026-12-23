@@ -46,7 +46,7 @@ test('service pricing and unique commission ledger validate marketplace accounti
     providerEarnings: 900,
   });
   assert.equal(commission.validateSync(), undefined);
-  commission.set('settlementStatus', 'Split');
+  commission.set('settlementStatus', 'Pending');
   assert.equal(commission.validateSync(), undefined);
   assert.equal(Commission.schema.indexes().some(([, options]) => options.unique), true);
 

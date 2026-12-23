@@ -9,22 +9,14 @@ const INITIAL = {
 
 const INITIAL_FILES = {
   profilePhoto: null,
-  identityDocument: null,
-  panDocument: null,
-  licenseDocument: null,
 };
 
 export default function ProviderRegistration() {
   const [form, setForm] = useState(INITIAL);
   const [files, setFiles] = useState(INITIAL_FILES);
-  const [otp, setOtp] = useState('');
-  const [verifiedPhone, setVerifiedPhone] = useState('');
-  const [verificationToken, setVerificationToken] = useState('');
-  const [otpSent, setOtpSent] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
-  const [otpLoading, setOtpLoading] = useState(false);
   const [categories, setCategories] = useState([]);
 
   useEffect(() => {
@@ -40,60 +32,19 @@ export default function ProviderRegistration() {
     setForm((current) => ({ ...current, [name]: value }));
     setError('');
     setSuccess('');
-    if (name === 'phone') {
-      setVerifiedPhone('');
-      setVerificationToken('');
-      setOtpSent(false);
-      setOtp('');
-    }
   };
 
   const updateFile = (event) => {
     const file = event.target.files?.[0] || null;
-    const maximumBytes = event.target.name === 'profilePhoto' ? 1024 * 1024 : 5 * 1024 * 1024;
+    const maximumBytes = 1024 * 1024;
     if (file && file.size > maximumBytes) {
       event.target.value = '';
       setFiles((current) => ({ ...current, [event.target.name]: null }));
-      setError(event.target.name === 'profilePhoto'
-        ? 'Profile image must be smaller than 1 MB.'
-        : 'Documents must be 5 MB or smaller.');
+      setError('Profile image must be smaller than 1 MB.');
       return;
     }
     setFiles((current) => ({ ...current, [event.target.name]: file }));
     setError('');
-  };
-
-  const requestOtp = async () => {
-    setError('');
-    setVerifiedPhone('');
-    setVerificationToken('');
-    setOtpLoading(true);
-    try {
-      await api.post('/auth/provider/phone-otp/request', { phone: form.phone.trim() });
-      setOtpSent(true);
-      setOtp('');
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to send a verification code.');
-    } finally {
-      setOtpLoading(false);
-    }
-  };
-
-  const verifyOtp = async () => {
-    setError('');
-    setOtpLoading(true);
-    try {
-      const { data } = await api.post('/auth/provider/phone-otp/verify', {
-        phone: form.phone.trim(),
-        otp: otp.trim(),
-      });
-      setVerifiedPhone(form.phone.trim());
-      setVerificationToken(data.verificationToken);
-    } catch (requestError) {
-      setError(requestError.response?.data?.message || 'Unable to verify this mobile number.');
-    } finally {
-      setOtpLoading(false);
-    }
   };
 
   const submit = async (event) => {
@@ -103,17 +54,10 @@ export default function ProviderRegistration() {
     setSuccess('');
     if (form.password !== form.confirmPassword) return setError('Passwords do not match.');
     if (form.password.length < 8) return setError('Password must be at least 8 characters.');
-    if (!verificationToken || verifiedPhone !== form.phone.trim()) {
-      return setError('Verify your mobile number before submitting the application.');
-    }
-    if (!files.profilePhoto || !files.identityDocument) {
-      return setError('Upload a profile image and identity document to continue.');
-    }
 
     setLoading(true);
     const payload = new FormData();
     Object.entries(form).forEach(([key, value]) => payload.append(key, value));
-    payload.append('phoneVerificationToken', verificationToken);
     Object.entries(files).forEach(([key, file]) => {
       if (file) payload.append(key, file);
     });
@@ -126,10 +70,6 @@ export default function ProviderRegistration() {
       formElement.reset();
       setForm(INITIAL);
       setFiles(INITIAL_FILES);
-      setOtp('');
-      setVerifiedPhone('');
-      setVerificationToken('');
-      setOtpSent(false);
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Provider registration failed.');
     } finally {
@@ -152,50 +92,44 @@ export default function ProviderRegistration() {
             <Link to="/provider/login" className="mt-2 inline-block font-bold underline">Provider login</Link>
           </div>
         )}
-        <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-          <Field label="First Name" name="firstName" value={form.firstName} onChange={update} />
-          <Field label="Last Name" name="lastName" value={form.lastName} onChange={update} />
-          <label className="block text-sm font-bold text-slate-700">
-            Mobile Number
-            <div className="mt-1.5 flex gap-2">
-              <input name="phone" type="tel" required maxLength={30} value={form.phone} onChange={update} placeholder="9876543210 or +91 9876543210" className="input-field min-w-0 flex-1" />
-              <button type="button" disabled={otpLoading || !form.phone.trim()} onClick={requestOtp} className="rounded-xl border border-blue-200 px-3 text-xs font-bold text-blue-800 disabled:opacity-50">
-                {otpLoading ? 'Sending...' : otpSent ? 'Resend code' : 'Send code'}
-              </button>
+        <form onSubmit={submit} className="space-y-5">
+          <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+            <h2 className="mb-4 text-sm font-extrabold uppercase tracking-wide text-blue-900">Personal details</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="First Name" name="firstName" value={form.firstName} onChange={update} />
+              <Field label="Last Name" name="lastName" value={form.lastName} onChange={update} />
+              <Field label="Mobile Number" name="phone" type="tel" value={form.phone} onChange={update} placeholder="9876543210 or +91 9876543210" />
+              <Field label="Email ID" name="email" type="email" value={form.email} onChange={update} />
             </div>
-          </label>
-          <label className="block text-sm font-bold text-slate-700">
-            Mobile verification code
-            <div className="mt-1.5 flex gap-2">
-              <input aria-label="Mobile verification code" inputMode="numeric" autoComplete="one-time-code" maxLength={9} value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, ''))} className="input-field min-w-0 flex-1" disabled={!otpSent || Boolean(verifiedPhone)} />
-              <button type="button" disabled={otpLoading || !otpSent || otp.length < 4 || Boolean(verifiedPhone)} onClick={verifyOtp} className="rounded-xl border border-blue-200 px-3 text-xs font-bold text-blue-800 disabled:opacity-50">
-                {otpLoading ? 'Checking...' : verifiedPhone ? 'Verified' : 'Verify'}
-              </button>
+          </section>
+          <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+            <h2 className="mb-4 text-sm font-extrabold uppercase tracking-wide text-blue-900">Service details</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block text-sm font-bold text-slate-700">
+                Service Category
+                <select name="serviceCategory" value={form.serviceCategory} onChange={update} required className="input-field mt-1.5">
+                  <option value="">Select a category</option>
+                  {categories.map((category) => <option key={category}>{category}</option>)}
+                </select>
+              </label>
+              <Field label="Experience" name="experience" value={form.experience} onChange={update} placeholder="e.g. 3 years" />
+              <Field label="Location" name="location" value={form.location} onChange={update} />
+              <FileField label="Profile Image (optional)" name="profilePhoto" accept="image/jpeg,image/png,image/webp" onChange={updateFile} />
+              <label className="block text-sm font-bold text-slate-700 sm:col-span-2">
+                Description
+                <textarea name="description" rows={4} maxLength={2000} required value={form.description} onChange={update} className="input-field mt-1.5" />
+              </label>
             </div>
-          </label>
-          {verifiedPhone && <p className="text-xs font-semibold text-emerald-700 sm:col-span-2">Mobile number verified.</p>}
-          <Field label="Email ID" name="email" type="email" value={form.email} onChange={update} />
-          <label className="block text-sm font-bold text-slate-700">
-            Service Category
-            <select name="serviceCategory" value={form.serviceCategory} onChange={update} required className="input-field mt-1.5">
-              <option value="">Select a category</option>
-              {categories.map((category) => <option key={category}>{category}</option>)}
-            </select>
-          </label>
-          <Field label="Experience" name="experience" value={form.experience} onChange={update} placeholder="e.g. 3 years" />
-          <Field label="Location" name="location" value={form.location} onChange={update} />
-          <Field label="Create Password" name="password" type="password" value={form.password} onChange={update} />
-          <Field label="Rewrite Password" name="confirmPassword" type="password" value={form.confirmPassword} onChange={update} />
-          <FileField label="Profile Image" name="profilePhoto" accept="image/jpeg,image/png,image/webp" onChange={updateFile} required />
-          <FileField label="Identity Document" name="identityDocument" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={updateFile} required />
-          <FileField label="PAN Document (optional)" name="panDocument" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={updateFile} />
-          <FileField label="Service License (optional)" name="licenseDocument" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={updateFile} />
-          <label className="block text-sm font-bold text-slate-700 sm:col-span-2">
-            Description
-            <textarea name="description" rows={4} maxLength={2000} required value={form.description} onChange={update} className="input-field mt-1.5" />
-          </label>
-          <button type="submit" disabled={loading || !verificationToken || verifiedPhone !== form.phone.trim()} className="btn-primary py-3 sm:col-span-2">
-            {loading ? 'Submitting application...' : 'Submit provider application'}
+          </section>
+          <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
+            <h2 className="mb-4 text-sm font-extrabold uppercase tracking-wide text-blue-900">Account security</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Create Password" name="password" type="password" value={form.password} onChange={update} />
+              <Field label="Confirm Password" name="confirmPassword" type="password" value={form.confirmPassword} onChange={update} />
+            </div>
+          </section>
+          <button type="submit" disabled={loading} className="btn-primary w-full py-3">
+            {loading ? 'Submitting application...' : 'Submit Provider Application'}
           </button>
         </form>
         <p className="mt-6 text-center text-sm text-slate-600">
@@ -215,11 +149,11 @@ function Field({ label, name, value, onChange, type = 'text', placeholder }) {
   );
 }
 
-function FileField({ label, name, accept, onChange, required = false }) {
+function FileField({ label, name, accept, onChange }) {
   return (
     <label className="block text-sm font-bold text-slate-700">
       {label}
-      <input name={name} type="file" accept={accept} required={required} onChange={onChange} className="input-field mt-1.5 text-xs" />
+      <input name={name} type="file" accept={accept} onChange={onChange} className="input-field mt-1.5 text-xs" />
     </label>
   );
 }

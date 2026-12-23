@@ -147,14 +147,13 @@ The frontend will start at: **http://localhost:5173**
 
 ### Provider Registration
 
-Provider applications are submitted without a payment step. Provider registration
-requires a verified Indian mobile number, a profile image, and an identity
-document; administrators review each application before approval. Configure
-`MSG91_AUTH_KEY` and `MSG91_OTP_TEMPLATE_ID` in the backend environment for
-mobile verification. Keep the MSG91 key server-side, and configure the MSG91 OTP
-template and its expiry in the MSG91 dashboard. Uploaded identity files are
-stored in the `providerUploads` GridFS bucket and are accessible to the provider
-and active administrators only.
+Provider applications are submitted without OTP verification or document
+uploads. A mobile number is required and saved to the provider account for
+customer calls and WhatsApp; the profile image is optional. Administrators
+review applications before approval, and providers can sign in after approval.
+Approved providers can upload, preview, replace, and delete their service images
+from their dashboard; service image changes are sent for admin review. Admins
+can also manage per-service prices, customer discounts, and platform commission.
 
 ### Bookings, Provider Requests, and Reviews
 
@@ -187,7 +186,10 @@ reserved provider slots, or multiple reviews per booking, resolve those records
 before enabling the new indexes.
 
 Service bookings currently use Cash on Service; online checkout is unavailable.
-Cash payments remain pending until an authorized administrator records
+There is no configured payment gateway SDK, marketplace onboarding, or automatic
+split-settlement integration. Do not treat commission records as provider
+transfers: settlements remain pending until an authorized workflow confirms
+them. Cash payments remain pending until an authorized administrator records
 collection. Free membership plans can be activated, while paid membership
 checkout is unavailable. Inspection-priced services allow the assigned provider
 to send a quotation that the customer can accept or reject. Membership plans and
@@ -532,9 +534,7 @@ the backend service and include this collection in secure backups.
 - `GET /api/auth/me` - Get current user profile
 - `PUT /api/auth/profile` - Update profile
 - `PUT /api/auth/change-password` - Change password
-- `POST /api/auth/provider/phone-otp/request` - Send provider registration OTP through MSG91
-- `POST /api/auth/provider/phone-otp/verify` - Verify OTP and issue a one-use registration token
-- `POST /api/auth/provider/register` - Submit a multipart provider application for admin review; no registration payment is required
+- `POST /api/auth/provider/register` - Submit a multipart provider application for admin review; OTP and document uploads are not required, and `profilePhoto` is optional
 
 ### Services
 - `GET /api/services` and `GET /api/services/:id` - Get approved, active services
@@ -542,11 +542,14 @@ the backend service and include this collection in secure backups.
 - `POST /api/services` - Submit a provider-owned service for admin approval
 - `PUT /api/services/provider/:id` - Update an owned service; changes require reapproval
 - `PATCH /api/services/provider/:id/status` - Activate or deactivate an approved owned service
+- `POST /api/media/provider/services/:serviceId/image` - Upload or replace an owned service image; the service is sent for admin review
+- `DELETE /api/media/provider/services/:serviceId/image` - Remove an owned service image; the change is sent for admin review
 - `GET /api/admin/services` - List all services and provider ownership (active admin)
 - `POST /api/admin/services` - Create an admin-managed service
 - `PUT /api/admin/services/:id` - Update service details (active admin)
 - `PATCH /api/admin/services/:id/status` - Approve, reject, activate, deactivate, suspend, or unsuspend
 - `DELETE /api/admin/services/:id` - Audited archive; preserves service and provider records
+- `POST /api/media/admin/upload/service-image` - Upload an image for a selected service; save the returned URL through the admin service endpoint
 
 ### Bookings
 - `POST /api/bookings` - Create new booking

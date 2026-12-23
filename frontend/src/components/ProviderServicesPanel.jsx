@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Loader2, Pencil, Plus, X } from 'lucide-react';
 import api from '../services/api';
+import { API_URL } from '../services/apiConfig';
+
+const absoluteMediaUrl = (url) => !url?.startsWith('/')
+  ? url
+  : `${API_URL.replace(/\/api\/?$/, '')}${url}`;
 
 const EMPTY_FORM = {
   name: '',
@@ -24,6 +29,7 @@ export default function ProviderServicesPanel({ account }) {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [imageBusy, setImageBusy] = useState(false);
   const [busyServiceId, setBusyServiceId] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState('');
@@ -108,6 +114,51 @@ export default function ProviderServicesPanel({ account }) {
     }
   };
 
+  const uploadServiceImage = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file || !editingId) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setError('Service images must be 5 MB or smaller.');
+      event.target.value = '';
+      return;
+    }
+    setImageBusy(true);
+    setError('');
+    setNotice('');
+    const formData = new FormData();
+    formData.append('file', file);
+    try {
+      const { data } = await api.post(`/media/provider/services/${editingId}/image`, formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setForm((current) => ({ ...current, image: data.image }));
+      setNotice('Image uploaded. This service is pending admin review.');
+      await loadServices();
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, 'Service image could not be uploaded.'));
+    } finally {
+      setImageBusy(false);
+      event.target.value = '';
+    }
+  };
+
+  const deleteServiceImage = async () => {
+    if (!editingId) return;
+    setImageBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const { data } = await api.delete(`/media/provider/services/${editingId}/image`);
+      setForm((current) => ({ ...current, image: '' }));
+      setNotice(data.message);
+      await loadServices();
+    } catch (requestError) {
+      setError(getErrorMessage(requestError, 'Service image could not be deleted.'));
+    } finally {
+      setImageBusy(false);
+    }
+  };
+
   const toggleService = async (service) => {
     setBusyServiceId(service._id);
     setError('');
@@ -175,9 +226,23 @@ export default function ProviderServicesPanel({ account }) {
           <label className="text-sm font-semibold text-slate-700">Service area
             <input maxLength={160} value={form.serviceLocation} onChange={(event) => setForm((current) => ({ ...current, serviceLocation: event.target.value }))} className="input-field mt-1" />
           </label>
-          <label className="text-sm font-semibold text-slate-700">Image URL
-            <input maxLength={1000} value={form.image} onChange={(event) => setForm((current) => ({ ...current, image: event.target.value }))} className="input-field mt-1" />
-          </label>
+          <div className="text-sm font-semibold text-slate-700 sm:col-span-2">
+            <label>
+              Service image
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={uploadServiceImage} disabled={!editingId || imageBusy} className="input-field mt-1" />
+            </label>
+            {editingId
+              ? <p className="mt-1 text-xs font-normal text-slate-500">Upload or replace this service’s image (5 MB maximum). Image changes require admin review.</p>
+              : <p className="mt-1 text-xs font-normal text-slate-500">Save the service first, then edit it to upload an image.</p>}
+            {form.image && (
+              <div className="mt-3 flex items-center gap-3">
+                <img src={absoluteMediaUrl(form.image)} alt={`${form.name || 'Service'} preview`} className="h-20 w-28 rounded-lg object-cover" />
+                <button type="button" onClick={deleteServiceImage} disabled={!editingId || imageBusy} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50">
+                  {imageBusy ? 'Updating...' : 'Delete image'}
+                </button>
+              </div>
+            )}
+          </div>
           <label className="text-sm font-semibold text-slate-700">Estimated time
             <input maxLength={120} value={form.estimatedTime} onChange={(event) => setForm((current) => ({ ...current, estimatedTime: event.target.value }))} className="input-field mt-1" />
           </label>

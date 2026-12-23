@@ -15,7 +15,7 @@ import AdminCategoryLandings from '../components/AdminCategoryLandings';
 import AdminMemberships from '../components/AdminMemberships';
 import AdminComplaints from '../components/AdminComplaints';
 
-const EMPTY_FORM = { name: '', category: '', description: '', basePrice: '', originalPrice: '', discountPercent: 0, priceType: 'Starting', inspectionCharge: 0, durationMinutes: 60, image: '', estimatedTime: '', isActive: true };
+const EMPTY_FORM = { name: '', category: '', description: '', basePrice: '', originalPrice: '', discountPercent: 0, commissionPercent: 10, priceType: 'Starting', inspectionCharge: 0, durationMinutes: 60, image: '', estimatedTime: '', isActive: true };
 const CATEGORIES = ['Haircut', 'Women Haircut', "Women's Haircut", 'Plumber', 'Electrician', 'Electrical Services', 'Water Tank Cleaning', 'House Cleaning', 'Painting Service', 'Electronics Repair Service', 'Home Construction', 'Reels / Event Video Shoot', 'Chef', 'Security', 'Water Can', 'Tent Service', 'Goat Cutter', 'Mutton Cutter', 'Chicken Cutter', 'Yoga & Diet Teacher', 'Nurse', 'Physiotherapy', 'Food Diet Teacher', 'Caretaker', 'Other'];
 
 export default function AdminDashboard() {
@@ -117,7 +117,7 @@ export default function AdminDashboard() {
   }, [activeTab]);
 
   const openAdd = () => { setForm(EMPTY_FORM); setEditId(null); setModal('add'); };
-  const openEdit = (s) => { setForm({ name: s.name, category: s.category, description: s.description || '', basePrice: s.basePrice, originalPrice: s.originalPrice ?? '', discountPercent: s.discountPercent || 0, priceType: s.priceType || 'Starting', inspectionCharge: s.inspectionCharge || 0, durationMinutes: s.durationMinutes || 60, image: s.image || '', estimatedTime: s.estimatedTime || '' }); setEditId(s._id); setModal('edit'); };
+  const openEdit = (s) => { setForm({ name: s.name, category: s.category, description: s.description || '', basePrice: s.basePrice, originalPrice: s.originalPrice ?? '', discountPercent: s.discountPercent || 0, commissionPercent: s.commissionPercent ?? 10, priceType: s.priceType || 'Starting', inspectionCharge: s.inspectionCharge || 0, durationMinutes: s.durationMinutes || 60, image: s.image || '', estimatedTime: s.estimatedTime || '' }); setEditId(s._id); setModal('edit'); };
   const closeModal = () => { setModal(null); setEditId(null); };
 
   const handleSave = async (e) => {
@@ -627,7 +627,7 @@ export default function AdminDashboard() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">Base Price (₹)</label>
+                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">Customer Selling Price (₹)</label>
                   <input type="number" value={form.basePrice} onChange={e => setForm({ ...form, basePrice: e.target.value })}
                     className="input-field" placeholder="499" required min="0" />
                 </div>
@@ -653,8 +653,13 @@ export default function AdminDashboard() {
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">Discount (%)</label>
+                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">Customer Discount (%)</label>
                   <input type="number" value={form.discountPercent} onChange={e => setForm({ ...form, discountPercent: e.target.value })} className="input-field" min="0" max="100" />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-slate-300 mb-1.5">Platform Commission (%)</label>
+                  <input type="number" value={form.commissionPercent} onChange={e => setForm({ ...form, commissionPercent: e.target.value })} className="input-field" min="0" max="100" step="0.01" />
+                  <p className="mt-1 text-xs text-slate-400">Commission is applied to booking payments, not the customer discount.</p>
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-slate-300 mb-1.5">Service Duration (minutes)</label>
