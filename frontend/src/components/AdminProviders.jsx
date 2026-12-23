@@ -137,6 +137,9 @@ export default function AdminProviders({ onProviderDeleted }) {
   const currentPage = Math.min(page, pageCount);
   const visibleProviders = filteredProviders.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const selectedProvider = providers.find((provider) => provider._id === selectedProviderId);
+  const selectedProviderUserId = selectedProvider?.userId?._id
+    ? String(selectedProvider.userId._id)
+    : '';
   useEffect(() => {
     if (!selectedProvider) {
       setSelectedServiceIds([]);
@@ -269,6 +272,10 @@ export default function AdminProviders({ onProviderDeleted }) {
 
   const submitVerificationAction = async (action) => {
     if (!selectedProvider) return;
+    if (!selectedProviderUserId) {
+      setVerificationMessage('This provider profile is not linked to its original provider User account. Verification actions are disabled.');
+      return;
+    }
     if (action === 'approve' && selectedServiceIds.length === 0) {
       setVerificationMessage('Select at least one service to approve.');
       return;
@@ -282,8 +289,8 @@ export default function AdminProviders({ onProviderDeleted }) {
     try {
       let verification = selectedProvider.verification;
       if (!verification) {
-        const { data } = await createProviderVerification(selectedProvider._id, {
-          providerProfileId: selectedProvider.providerProfileId,
+        const { data } = await createProviderVerification(selectedProviderUserId, {
+          providerProfileId: selectedProvider.providerProfileId || null,
           selectedServiceIds,
           primaryServiceId: selectedServiceIds.length === 1 ? selectedServiceIds[0] : null,
           evidenceType,
@@ -301,21 +308,21 @@ export default function AdminProviders({ onProviderDeleted }) {
       };
       if (action === 'approve') {
         await approveProviderVerification(
-          selectedProvider._id,
+          selectedProviderUserId,
           verification._id,
           payload
         );
         setVerificationMessage('Provider services approved and published.');
       } else if (action === 'reject') {
         await rejectProviderVerification(
-          selectedProvider._id,
+          selectedProviderUserId,
           verification._id,
           payload
         );
         setVerificationMessage('Provider services rejected and unpublished.');
       } else if (action === 'revoke') {
         await revokeProviderVerification(
-          selectedProvider._id,
+          selectedProviderUserId,
           verification._id,
           payload
         );
@@ -506,6 +513,11 @@ export default function AdminProviders({ onProviderDeleted }) {
           </section>
           <section className="mt-6 border-t border-slate-700 pt-5">
             <h4 className="text-sm font-bold text-white">Manual service verification</h4>
+            {!selectedProviderUserId && (
+              <p role="alert" className="mt-2 text-sm text-red-300">
+                This provider profile has no valid link to its original provider User account. Approval and publication are unavailable.
+              </p>
+            )}
             <p className="mt-1 text-xs text-slate-400">
               Mapping status: {displayValue(selectedProvider.legacyMappingStatus)}
               {selectedProvider.manualVerificationStatus ? ` · Manual status: ${selectedProvider.manualVerificationStatus}` : ''}
@@ -566,13 +578,13 @@ export default function AdminProviders({ onProviderDeleted }) {
             </label>
             {verificationMessage && <p className="mt-3 rounded-lg bg-slate-900 p-3 text-sm text-slate-200" role="status">{verificationMessage}</p>}
             <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" disabled={verificationLoading} onClick={() => submitVerificationAction('approve')} className="rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+              <button type="button" disabled={verificationLoading || !selectedProviderUserId} onClick={() => submitVerificationAction('approve')} className="rounded-lg bg-green-600 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
                 Approve and publish
               </button>
-              <button type="button" disabled={verificationLoading} onClick={() => submitVerificationAction('reject')} className="rounded-lg border border-red-400/40 px-4 py-2 text-sm font-bold text-red-300 disabled:opacity-50">
+              <button type="button" disabled={verificationLoading || !selectedProviderUserId} onClick={() => submitVerificationAction('reject')} className="rounded-lg border border-red-400/40 px-4 py-2 text-sm font-bold text-red-300 disabled:opacity-50">
                 Reject
               </button>
-              <button type="button" disabled={verificationLoading} onClick={() => submitVerificationAction('revoke')} className="rounded-lg border border-amber-400/40 px-4 py-2 text-sm font-bold text-amber-300 disabled:opacity-50">
+              <button type="button" disabled={verificationLoading || !selectedProviderUserId} onClick={() => submitVerificationAction('revoke')} className="rounded-lg border border-amber-400/40 px-4 py-2 text-sm font-bold text-amber-300 disabled:opacity-50">
                 Revoke
               </button>
             </div>

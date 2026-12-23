@@ -1,14 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
+import Provider from '../models/Provider.js';
 import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
 import ProviderServiceVerificationAudit from '../models/ProviderServiceVerificationAudit.js';
+import Service from '../models/Service.js';
+import User from '../models/User.js';
 import {
   validateVerificationServiceIds,
+  createVerificationDraft,
   approveVerification,
   rejectVerification,
   revokeVerification,
 } from '../services/providerVerificationService.js';
+
+const queryFor = (value) => ({
+  session() { return this; },
+  lean: async () => value,
+  then(resolve, reject) { return Promise.resolve(value).then(resolve, reject); },
+});
 
 test('verification schema enforces one active record per provider', () => {
   assert.equal(
@@ -51,6 +61,168 @@ test('verification service rejects duplicate and missing service selections', as
     Service.find = originalFind;
     mongoose.isValidObjectId = originalIsValidObjectId;
   }
+});
+
+test('verification draft uses the provider User ID and verifies its Provider profile link', async (t) => {
+  const originals = [
+    [User, 'findOne', User.findOne],
+    [Provider, 'findOne', Provider.findOne],
+    [Service, 'find', Service.find],
+    [ProviderServiceVerification, 'findOne', ProviderServiceVerification.findOne],
+    [ProviderServiceVerification, 'create', ProviderServiceVerification.create],
+    [ProviderServiceVerificationAudit, 'create', ProviderServiceVerificationAudit.create],
+  ];
+  t.after(() => originals.forEach(([model, name, original]) => { model[name] = original; }));
+
+  const providerUserId = new mongoose.Types.ObjectId();
+  const providerProfileId = new mongoose.Types.ObjectId();
+  const serviceId = new mongoose.Types.ObjectId();
+  let created;
+  User.findOne = (filter) => {
+    assert.equal(String(filter._id), String(providerUserId));
+    assert.equal(filter.role, 'provider');
+    return queryFor({ _id: providerUserId, role: 'provider', email: 'provider@example.test' });
+  };
+  Provider.findOne = (filter) => {
+    assert.equal(String(filter._id), String(providerProfileId));
+    assert.equal(String(filter.userId), String(providerUserId));
+    return queryFor({ _id: providerProfileId, userId: providerUserId });
+  };
+  Service.find = () => queryFor([{ _id: serviceId, createdBy: providerUserId }]);
+  ProviderServiceVerification.findOne = () => queryFor(null);
+  ProviderServiceVerification.create = async (document) => {
+    created = document;
+    return document;
+  };
+  ProviderServiceVerificationAudit.create = async () => {};
+
+  await createVerificationDraft({
+    providerUserId: String(providerUserId),
+    providerProfileId: String(providerProfileId),
+    selectedServiceIds: [String(serviceId)],
+    evidenceType: 'provider_confirmation',
+    evidenceReference: 'Provider confirmed the listed work.',
+    evidenceNotes: 'Confirmed with provider.',
+    adminId: 'admin-account',
+  });
+
+  assert.equal(String(created.providerUserId), String(providerUserId));
+  assert.equal(String(created.providerProfileId), String(providerProfileId));
+  assert.deepEqual(created.selectedServiceIds, [String(serviceId)]);
+});
+
+test('verification draft rejects a Provider profile that belongs to another User', async (t) => {
+  const originalUserFindOne = User.findOne;
+  const originalProviderFindOne = Provider.findOne;
+  t.after(() => {
+    User.findOne = originalUserFindOne;
+    Provider.findOne = originalProviderFindOne;
+  });
+
+  const providerUserId = new mongoose.Types.ObjectId();
+  const providerProfileId = new mongoose.Types.ObjectId();
+  User.findOne = () => queryFor({ _id: providerUserId, role: 'provider' });
+  Provider.findOne = (filter) => {
+    assert.equal(String(filter.userId), String(providerUserId));
+    return queryFor(null);
+  };
+
+  await assert.rejects(
+    createVerificationDraft({
+      providerUserId: String(providerUserId),
+      providerProfileId: String(providerProfileId),
+      selectedServiceIds: [new mongoose.Types.ObjectId().toString()],
+      adminId: 'admin-account',
+    }),
+    /Provider profile does not belong to the original provider user/
+  );
+});
+
+test('approval refuses to publish after the original provider User is missing', async (t) => {
+  const originalStartSession = mongoose.startSession;
+  const originalVerificationFindOne = ProviderServiceVerification.findOne;
+  const originalUserFindOne = User.findOne;
+  t.after(() => {
+    mongoose.startSession = originalStartSession;
+    ProviderServiceVerification.findOne = originalVerificationFindOne;
+    User.findOne = originalUserFindOne;
+  });
+
+  const providerUserId = new mongoose.Types.ObjectId();
+  const verificationId = new mongoose.Types.ObjectId();
+  mongoose.startSession = async () => ({
+    async withTransaction(callback) { await callback(); },
+    async endSession() {},
+  });
+  ProviderServiceVerification.findOne = () => queryFor({
+    _id: verificationId,
+    providerUserId,
+    revision: 1,
+    selectedServiceIds: [new mongoose.Types.ObjectId()],
+  });
+  User.findOne = (filter) => {
+    assert.equal(String(filter._id), String(providerUserId));
+    assert.equal(filter.role, 'provider');
+    return queryFor(null);
+  };
+
+  await assert.rejects(
+    approveVerification({
+      verificationId: String(verificationId),
+      providerUserId: String(providerUserId),
+      revision: 1,
+      evidenceType: 'provider_confirmation',
+      evidenceReference: 'Provider confirmation.',
+      adminId: 'admin-account',
+    }),
+    /Original provider user was not found/
+  );
+});
+
+test('approval refuses to publish when the stored Provider profile is linked to another User', async (t) => {
+  const originalStartSession = mongoose.startSession;
+  const originalVerificationFindOne = ProviderServiceVerification.findOne;
+  const originalUserFindOne = User.findOne;
+  const originalProviderFindOne = Provider.findOne;
+  t.after(() => {
+    mongoose.startSession = originalStartSession;
+    ProviderServiceVerification.findOne = originalVerificationFindOne;
+    User.findOne = originalUserFindOne;
+    Provider.findOne = originalProviderFindOne;
+  });
+
+  const providerUserId = new mongoose.Types.ObjectId();
+  const providerProfileId = new mongoose.Types.ObjectId();
+  const verificationId = new mongoose.Types.ObjectId();
+  mongoose.startSession = async () => ({
+    async withTransaction(callback) { await callback(); },
+    async endSession() {},
+  });
+  ProviderServiceVerification.findOne = () => queryFor({
+    _id: verificationId,
+    providerUserId,
+    providerProfileId,
+    revision: 1,
+    selectedServiceIds: [new mongoose.Types.ObjectId()],
+  });
+  User.findOne = () => queryFor({ _id: providerUserId, role: 'provider' });
+  Provider.findOne = (filter) => {
+    assert.equal(String(filter._id), String(providerProfileId));
+    assert.equal(String(filter.userId), String(providerUserId));
+    return queryFor(null);
+  };
+
+  await assert.rejects(
+    approveVerification({
+      verificationId: String(verificationId),
+      providerUserId: String(providerUserId),
+      revision: 1,
+      evidenceType: 'provider_confirmation',
+      evidenceReference: 'Provider confirmation.',
+      adminId: 'admin-account',
+    }),
+    /Provider profile does not belong to the original provider user/
+  );
 });
 
 test('concurrent approval conflict requires a matching revision', async () => {

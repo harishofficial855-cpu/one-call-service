@@ -54,11 +54,18 @@ export const createVerificationDraft = async ({
   const providerUser = await User.findOne({ _id: providerUserId, role: 'provider' }).lean();
   if (!providerUser) throw new Error('Original provider user was not found.');
 
-  const providerProfile = providerProfileId
-    ? await Provider.findById(providerProfileId).lean()
-    : null;
-  if (providerProfileId && !providerProfile) {
-    throw new Error('Provider profile was not found.');
+  let providerProfile = null;
+  if (providerProfileId) {
+    if (!mongoose.isValidObjectId(providerProfileId)) {
+      throw new Error('A valid provider profile ID is required.');
+    }
+    providerProfile = await Provider.findOne({
+      _id: providerProfileId,
+      userId: providerUser._id,
+    }).lean();
+    if (!providerProfile) {
+      throw new Error('Provider profile does not belong to the original provider user.');
+    }
   }
 
   const { uniqueIds, manualEvidenceRequired } = await validateVerificationServiceIds(
@@ -142,6 +149,19 @@ export const approveVerification = async ({
       }).session(session);
       if (!verification) {
         throw new Error('Verification changed or no longer matches. Refresh and try again.');
+      }
+      const providerUser = await User.findOne({ _id: providerUserId, role: 'provider' })
+        .session(session)
+        .lean();
+      if (!providerUser) throw new Error('Original provider user was not found.');
+      if (verification.providerProfileId) {
+        const providerProfile = await Provider.findOne({
+          _id: verification.providerProfileId,
+          userId: providerUser._id,
+        }).session(session).lean();
+        if (!providerProfile) {
+          throw new Error('Provider profile does not belong to the original provider user.');
+        }
       }
       if (!verification.selectedServiceIds?.length) {
         throw new Error('At least one service must be selected.');

@@ -429,7 +429,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       .sort({ createdAt: -1 })
       .lean(),
     Service.find({})
-      .select('category description experience serviceLocation address availableTime providerName phone createdBy')
+      .select('_id name category description experience serviceLocation address availableTime providerName phone createdBy image basePrice originalPrice isActive isDeleted deletedAt archivedAt')
       .lean(),
     ProviderServiceVerification.find().lean(),
   ]);
@@ -485,27 +485,47 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       };
     });
   const providers = [
-    ...uniqueProfiles.map((profile) => ({
-      _id: profile._id,
-      userId: profile.userId,
-      approvalStatus: profile.userId?.approvalStatus ?? null,
-      rejectionReason: profile.userId?.rejectionReason || '',
-      serviceCategory: profile.serviceCategory,
-      experience: profile.experience,
-      description: profile.description,
-      specialization: profile.specialization,
-      location: profile.location,
-      serviceLocations: profile.serviceLocations,
-      availability: profile.availability,
-      rating: profile.rating,
-      reviewCount: profile.reviewCount,
-      completedJobs: profile.completedJobs,
-      isVerified: profile.isVerified,
-      isActive: profile.isActive,
-      createdAt: profile.createdAt,
-      updatedAt: profile.updatedAt,
-      registrationSource: 'Provider profile',
-    })),
+    ...uniqueProfiles.map((profile) => {
+      const providerUserId = profile.userId?._id || profile.userId;
+      const providerUserKey = providerUserId?.toString();
+      const exactMatches = providerUserKey
+        ? legacyServices.filter((service) => service.createdBy?.toString() === providerUserKey)
+        : [];
+      const verification = providerUserKey ? verificationByUser.get(providerUserKey) || null : null;
+      return {
+        _id: profile._id,
+        providerProfileId: profile._id,
+        userId: profile.userId,
+        approvalStatus: profile.userId?.approvalStatus ?? null,
+        rejectionReason: profile.userId?.rejectionReason || '',
+        serviceCategory: profile.serviceCategory,
+        experience: profile.experience,
+        description: profile.description,
+        specialization: profile.specialization,
+        location: profile.location,
+        serviceLocations: profile.serviceLocations,
+        availability: profile.availability,
+        rating: profile.rating,
+        reviewCount: profile.reviewCount,
+        completedJobs: profile.completedJobs,
+        isVerified: profile.isVerified,
+        isActive: profile.isActive,
+        createdAt: profile.createdAt,
+        updatedAt: profile.updatedAt,
+        exactMatches,
+        manualCandidates: exactMatches.length === 0
+          ? legacyServices.filter((service) => service.isActive !== false)
+          : [],
+        legacyMappingStatus: exactMatches.length === 1
+          ? 'verified'
+          : exactMatches.length > 1
+            ? 'ambiguous'
+            : 'unmatched',
+        manualVerificationStatus: verification?.status || 'unverified',
+        verification,
+        registrationSource: 'Provider profile',
+      };
+    }),
     ...legacyProviders,
   ].sort((left, right) => new Date(right.createdAt || 0) - new Date(left.createdAt || 0));
 

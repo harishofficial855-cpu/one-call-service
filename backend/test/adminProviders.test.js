@@ -74,6 +74,28 @@ test('admin provider listing returns profile and legacy accounts without exposin
     approvalStatus: 'Approved',
     createdAt: new Date('2025-01-02T00:00:00.000Z'),
   };
+  const profileServices = Array.from({ length: 7 }, (_value, index) => ({
+    _id: `507f1f77bcf86cd7994390${(20 + index).toString(16).padStart(2, '0')}`,
+    name: `Registered work ${index + 1}`,
+    category: 'Plumber',
+    createdBy: userId,
+    image: `/api/media/file/507f1f77bcf86cd7994391${(20 + index).toString(16).padStart(2, '0')}`,
+    basePrice: 100 + index,
+    isActive: true,
+  }));
+  const legacyService = {
+    _id: '507f1f77bcf86cd799439199',
+    name: 'Legacy work',
+    category: 'House Cleaning',
+    createdBy: legacyUser._id,
+    description: 'Existing legacy description',
+    experience: '5 years',
+    serviceLocation: 'Hanamkonda',
+    providerName: 'Legacy Provider',
+    image: '/api/media/file/507f1f77bcf86cd799439198',
+    basePrice: 250,
+    isActive: true,
+  };
 
   process.env.JWT_SECRET = 'admin-provider-list-test-secret';
   Provider.find = () => queryFor(
@@ -88,14 +110,11 @@ test('admin provider listing returns profile and legacy accounts without exposin
     assert.deepEqual(filter, { role: 'provider' });
     return queryFor([profileUser, legacyUser], (fields) => { userProjection = fields; });
   };
-  Service.find = () => queryFor([{
-    category: 'House Cleaning',
-    createdBy: legacyUser._id,
-    description: 'Existing legacy description',
-    experience: '5 years',
-    serviceLocation: 'Hanamkonda',
-    providerName: 'Legacy Provider',
-  }], undefined);
+  Service.find = () => queryFor([...profileServices, legacyService], (fields) => {
+    assert.match(fields, /name/);
+    assert.match(fields, /image/);
+    assert.match(fields, /basePrice/);
+  });
   ProviderServiceVerification.find = () => queryFor([], {});
 
   const app = express();
@@ -132,6 +151,13 @@ test('admin provider listing returns profile and legacy accounts without exposin
     assert.equal(body.providers[1].serviceCategory, 'House Cleaning');
     assert.equal(body.providers.filter((provider) => provider.userId._id === userId).length, 1);
     assert.equal(body.providers[0]._id, profile._id);
+    assert.equal(body.providers[0].providerProfileId, profile._id);
+    assert.equal(body.providers[0].userId._id, userId);
+    assert.equal(body.providers[0].legacyMappingStatus, 'ambiguous');
+    assert.equal(body.providers[0].exactMatches.length, 7);
+    assert.deepEqual(body.providers[0].exactMatches.map((service) => service.name), profileServices.map((service) => service.name));
+    assert.equal(body.providers[0].exactMatches[0].image, profileServices[0].image);
+    assert.equal(body.providers[0].exactMatches[0].basePrice, profileServices[0].basePrice);
     assert.equal(body.providers[0].approvalStatus, 'Approved');
     assert.equal(body.providers[0].isVerified, false);
     assert.equal(body.providers[1].isVerified, null);
