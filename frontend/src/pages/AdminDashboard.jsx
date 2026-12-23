@@ -56,8 +56,10 @@ export default function AdminDashboard() {
     try {
       const { data } = await api.get('/admin/services');
       setServices(Array.isArray(data.services) ? data.services : []);
+      return true;
     } catch (error) {
       setServiceError(error.response?.data?.message || 'Services could not be loaded.');
+      return false;
     } finally {
       setServiceLoading(false);
     }
@@ -501,7 +503,7 @@ export default function AdminDashboard() {
         {activeTab === 'reviews' && <AdminReviewModeration />}
         {activeTab === 'memberships' && <AdminMemberships />}
         {activeTab === 'complaints' && <AdminComplaints />}
-        {activeTab === 'providers' && <AdminProviders />}
+        {activeTab === 'providers' && <AdminProviders onProviderDeleted={loadServices} />}
         {activeTab === 'leads' && <AdminLeadAnalytics />}
         {activeTab === 'registrations' && <AdminRegistrations />}
         {activeTab === 'branches' && <ServiceBranchesPanel />}

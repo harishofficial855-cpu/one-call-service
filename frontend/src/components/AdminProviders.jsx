@@ -29,7 +29,7 @@ const formatDate = (value) => {
   return Number.isNaN(date.getTime()) ? 'Not recorded' : date.toLocaleDateString();
 };
 
-export default function AdminProviders() {
+export default function AdminProviders({ onProviderDeleted }) {
   const [providers, setProviders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -54,6 +54,11 @@ export default function AdminProviders() {
   const [serviceCategorySaving, setServiceCategorySaving] = useState(false);
   const [serviceCategoryMessage, setServiceCategoryMessage] = useState('');
   const [serviceCategoryError, setServiceCategoryError] = useState('');
+  const [providerDeleteConfirmation, setProviderDeleteConfirmation] = useState('');
+  const [providerDeleting, setProviderDeleting] = useState(false);
+  const [providerDeleteMessage, setProviderDeleteMessage] = useState('');
+  const [providerDeleteError, setProviderDeleteError] = useState('');
+  const [providerDeleteRefreshError, setProviderDeleteRefreshError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -144,6 +149,10 @@ export default function AdminProviders() {
     setServiceCategoryDraft(serviceCategories.includes(category) ? category : '');
     setServiceCategoryMessage('');
     setServiceCategoryError('');
+    setProviderDeleteConfirmation('');
+    setProviderDeleteError('');
+    setProviderDeleteMessage('');
+    setProviderDeleteRefreshError('');
     const selected = selectedProvider.verification?.selectedServiceIds || [];
     setSelectedServiceIds(selected.map((id) => String(id)));
     setEvidenceReference('');
@@ -183,6 +192,70 @@ export default function AdminProviders() {
       setServiceCategoryError(requestError.response?.data?.message || 'Unable to save this provider service category.');
     } finally {
       setServiceCategorySaving(false);
+    }
+  };
+
+  const deleteSelectedProvider = async () => {
+    const providerUserId = selectedProvider?.userId?._id;
+    if (!providerUserId) {
+      setProviderDeleteError('This provider record is missing its original account ID.');
+      return;
+    }
+    if (providerDeleteConfirmation !== selectedProvider.userId.name) {
+      setProviderDeleteError('Type the provider name exactly to confirm deletion.');
+      return;
+    }
+
+    setProviderDeleting(true);
+    setProviderDeleteMessage('');
+    setProviderDeleteError('');
+    setProviderDeleteRefreshError('');
+    try {
+      const { data } = await api.delete(`/admin/providers/${providerUserId}`, {
+        data: { confirmation: providerDeleteConfirmation },
+      });
+      if (
+        data.success !== true ||
+        data.verification?.selectedProviderExists !== false ||
+        data.verification?.linkedServicesRemaining !== 0 ||
+        data.verification?.auditRecorded !== true
+      ) {
+        throw new Error('The server did not confirm that the provider and linked services were removed.');
+      }
+
+      const providerRecordId = selectedProvider._id;
+      setProviderDeleteMessage(
+        `${data.message} Removed ${data.deleted?.services ?? 0} linked service(s). ${data.verification.remainingProviderCount} provider account(s) remain.`
+      );
+      setProviders((current) => current.filter((provider) => (
+        provider._id !== providerRecordId &&
+        provider.userId?._id !== providerUserId
+      )));
+      setSelectedProviderId('');
+
+      const refreshFailures = [];
+      try {
+        await reloadProviders();
+      } catch {
+        refreshFailures.push('The provider list could not be refreshed. Reload the page to update it.');
+      }
+      if (typeof onProviderDeleted === 'function') {
+        try {
+          const servicesRefreshed = await onProviderDeleted();
+          if (servicesRefreshed === false) {
+            refreshFailures.push('The services list could not be refreshed. Retry loading services from Manage Services.');
+          }
+        } catch {
+          refreshFailures.push('The services list could not be refreshed. Retry loading services from Manage Services.');
+        }
+      }
+      if (refreshFailures.length) {
+        setProviderDeleteRefreshError(`Deletion was verified, but ${refreshFailures.join(' ')}`);
+      }
+    } catch (requestError) {
+      setProviderDeleteError(requestError.response?.data?.message || requestError.message || 'Provider could not be deleted.');
+    } finally {
+      setProviderDeleting(false);
     }
   };
 
@@ -258,6 +331,8 @@ export default function AdminProviders() {
 
   return (
     <section aria-label="Service providers" className="space-y-5">
+      {providerDeleteMessage && <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-950/40 p-3 text-sm text-emerald-300">{providerDeleteMessage}</p>}
+      {providerDeleteRefreshError && <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-950/40 p-3 text-sm text-amber-200">{providerDeleteRefreshError}</p>}
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-black text-white">Service Providers</h2>
@@ -512,6 +587,34 @@ export default function AdminProviders() {
               />
             </div>
           )}
+          <section aria-label="Delete provider account" className="mt-6 border-t border-red-900/60 pt-5">
+            <h4 className="text-sm font-bold text-red-300">Delete provider account</h4>
+            <p className="mt-1 text-xs text-slate-400">
+              This permanently removes this provider account, unpriced linked services, linked uploads and related provider-only records. Deletion is blocked when price/discount or booking history must be preserved.
+            </p>
+            <label className="mt-3 block text-xs font-semibold text-slate-300">
+              Type <span className="font-bold text-white">{selectedProvider.userId?.name}</span> to confirm
+              <input
+                aria-label="Type provider name to confirm deletion"
+                value={providerDeleteConfirmation}
+                onChange={(event) => {
+                  setProviderDeleteConfirmation(event.target.value);
+                  setProviderDeleteError('');
+                }}
+                autoComplete="off"
+                className="input-field mt-1"
+              />
+            </label>
+            {providerDeleteError && <p role="alert" className="mt-2 text-sm text-red-300">{providerDeleteError}</p>}
+            <button
+              type="button"
+              onClick={deleteSelectedProvider}
+              disabled={providerDeleting || providerDeleteConfirmation !== selectedProvider.userId?.name}
+              className="mt-3 rounded-lg border border-red-500/50 bg-red-950/50 px-4 py-2 text-sm font-bold text-red-200 hover:bg-red-900/60 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {providerDeleting ? 'Deleting and verifying…' : 'Delete provider and unpriced services'}
+            </button>
+          </section>
         </section>
       )}
     </section>
