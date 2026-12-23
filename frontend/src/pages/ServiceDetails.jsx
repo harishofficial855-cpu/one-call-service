@@ -5,6 +5,11 @@ import { ArrowLeft, BadgeCheck, Clock3, MapPin, Star, UserCircle, Wrench } from 
 import { trackProviderClick } from '../services/tracking';
 import ProviderContactButtons from '../components/ProviderContactButtons';
 import { updatePageMetadata } from '../seo/PageMetadata';
+import { API_URL } from '../services/apiConfig';
+
+const absoluteMediaUrl = (url) => !url?.startsWith('/')
+  ? url
+  : `${API_URL.replace(/\/api\/?$/, '')}${url}`;
 
 export default function ServiceDetails() {
   const { id } = useParams();
@@ -80,7 +85,7 @@ export default function ServiceDetails() {
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
             {service.image && !imageFailed ? (
-              <img src={service.image} alt={service.name} onError={() => setImageFailed(true)} className="h-56 w-full object-cover sm:h-80" />
+              <img src={absoluteMediaUrl(service.image)} alt={service.name} onError={() => setImageFailed(true)} className="h-56 w-full object-cover sm:h-80" />
             ) : (
               <div className="flex h-56 items-center justify-center bg-gradient-to-br from-blue-50 to-sky-100 text-blue-700 sm:h-80">
                 <Wrench className="h-16 w-16" strokeWidth={1.5} aria-hidden="true" />
@@ -125,7 +130,15 @@ export default function ServiceDetails() {
 
           <aside className="h-fit rounded-3xl border border-slate-200 bg-white p-6 shadow-sm lg:sticky lg:top-24">
             <p className="text-sm font-semibold text-slate-500">Starting price</p>
-            <p className="mt-1 text-3xl font-extrabold text-blue-800">₹{service.basePrice}</p>
+            <p className="mt-1 text-3xl font-extrabold text-blue-800">₹{Number(service.basePrice).toLocaleString('en-IN')}</p>
+            {Number(service.originalPrice) > Number(service.basePrice) && (
+              <p className="mt-1 text-sm font-semibold text-slate-500">
+                <span className="line-through">₹{Number(service.originalPrice).toLocaleString('en-IN')}</span>
+                <span className="ml-2 text-emerald-700">
+                  {Math.round((Number(service.originalPrice) - Number(service.basePrice)) / Number(service.originalPrice) * 100)}% off
+                </span>
+              </p>
+            )}
             <button
               type="button"
               onClick={() => navigate('/booking', { state: { serviceId: id } })}

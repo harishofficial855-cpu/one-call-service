@@ -14,7 +14,6 @@ import Commission from '../models/Commission.js';
 import { findEligibleProviders } from '../services/bookingEligibility.js';
 import ProviderSlotLock from '../models/ProviderSlotLock.js';
 import ServiceCategory from '../models/ServiceCategory.js';
-import Payment from '../models/Payment.js';
 import { publicServiceFilter } from '../services/serviceVisibility.js';
 
 export const createProviderProfile = asyncHandler(async (req, res) => {
@@ -521,7 +520,15 @@ export const updateProviderBookingStatus = asyncHandler(async (req, res) => {
   }
   let booking;
   if (status === 'Completed') {
-    const commissionRate = Number(booking.commissionRate ?? process.env.PLATFORM_COMMISSION_PERCENT ?? 10);
+    const bookingBeforeUpdate = await Booking.findOne({
+      _id: bookingId,
+      providerId: provider._id,
+      status: Array.isArray(transition.from) ? { $in: transition.from } : transition.from,
+    }).select('commissionRate');
+    if (!bookingBeforeUpdate) {
+      return res.status(409).json({ success: false, message: 'Booking ownership or status has changed.' });
+    }
+    const commissionRate = Number(bookingBeforeUpdate.commissionRate ?? process.env.PLATFORM_COMMISSION_PERCENT ?? 10);
     if (!Number.isFinite(commissionRate) || commissionRate < 0 || commissionRate > 100) {
       return res.status(503).json({ success: false, message: 'Platform commission is not configured correctly.' });
     }
@@ -537,11 +544,6 @@ export const updateProviderBookingStatus = asyncHandler(async (req, res) => {
         const bookingAmount = Number(booking.finalAmount || booking.serviceAmount || 0);
         const platformCommission = Math.round((bookingAmount * commissionRate / 100) * 100) / 100;
         const providerEarnings = Math.round((bookingAmount - platformCommission) * 100) / 100;
-        const onlinePayment = await Payment.findOne({
-          bookingId: booking._id,
-          paymentMethod: 'Online Payment',
-          easySplitStatus: 'Split',
-        }).session(session);
         await Commission.findOneAndUpdate(
           { bookingId: booking._id },
           {
@@ -554,7 +556,7 @@ export const updateProviderBookingStatus = asyncHandler(async (req, res) => {
               platformCommission,
               providerEarnings,
               paymentStatus: booking.paymentStatus === 'Paid' ? 'Paid' : 'Pending',
-              settlementStatus: onlinePayment ? 'Split' : 'Pending',
+              settlementStatus: 'Pending',
             },
           },
           { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true, session }

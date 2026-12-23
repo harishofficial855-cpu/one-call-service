@@ -160,11 +160,12 @@ test('admin can manage provider-owned services through audited admin endpoints',
       `/api/admin/services/${editableId}`,
       adminToken,
       'PUT',
-      { basePrice: 149 }
+      { basePrice: 149, commissionPercent: 12 }
     );
     assert.equal(updateResponse.status, 200);
     const updated = (await updateResponse.json()).service;
     assert.equal(updated.basePrice, 149);
+    assert.equal(updated.commissionPercent, 12);
     assert.equal(String(updated.createdBy), providerId);
     assert.equal(audits.at(-1).action, 'updated');
     assert.equal(String(audits.at(-1).serviceId), editableId);

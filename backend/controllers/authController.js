@@ -8,8 +8,6 @@ import { signJwtToken } from '../utils/jwt.js';
 import { OAuth2Client } from 'google-auth-library';
 import { isEmailConfigured, sendCustomerPasswordReset } from '../services/email.js';
 import { createNotifications } from '../services/notifications.js';
-import { normalizeProviderPhone } from '../services/providerPhoneOtp.js';
-import { consumeProviderPhoneVerification } from '../services/providerPhoneVerification.js';
 import {
   deleteProviderRegistrationUploads,
   ProviderUploadValidationError,
@@ -165,17 +163,19 @@ export const createProviderRegistrationHandler = ({
 } = {}) => asyncHandler(async (req, res) => {
   const {
     firstName, lastName, name, phone, email, password, confirmPassword,
-    serviceCategory, experience, location, description, phoneVerificationToken,
+    serviceCategory, experience, location, description,
   } = req.body || {};
   const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   const normalizedPhone = typeof phone === 'string' ? phone.trim() : '';
+  const phoneDigits = normalizedPhone.replace(/\D/g, '');
   const providerName = [firstName, lastName].filter((part) => typeof part === 'string' && part.trim())
     .map((part) => part.trim()).join(' ') || (typeof name === 'string' ? name.trim() : '');
   if (
     !providerName ||
     !EMAIL_PATTERN.test(normalizedEmail) ||
     !/^[+()\d\s-]{7,30}$/.test(normalizedPhone) ||
-    !normalizeProviderPhone(normalizedPhone) ||
+    phoneDigits.length < 7 ||
+    phoneDigits.length > 15 ||
     typeof password !== 'string' ||
     typeof confirmPassword !== 'string' ||
     typeof serviceCategory !== 'string' ||
@@ -207,9 +207,6 @@ export const createProviderRegistrationHandler = ({
   if (password !== confirmPassword) {
     return res.status(400).json({ success: false, message: 'Passwords do not match' });
   }
-  if (!req.files?.profilePhoto?.[0] || !req.files?.identityDocument?.[0]) {
-    return res.status(400).json({ success: false, message: 'A profile image and identity document are required.' });
-  }
   const [userEmail, hospitalEmail, doctorEmail, userPhone, hospitalPhone, doctorPhone] = await Promise.all([
     User.exists({ email: normalizedEmail }),
     Hospital.exists({ email: normalizedEmail }),
@@ -220,14 +217,6 @@ export const createProviderRegistrationHandler = ({
   ]);
   if (userEmail || hospitalEmail || doctorEmail) return res.status(409).json({ success: false, message: 'Email already registered' });
   if (userPhone || hospitalPhone || doctorPhone) return res.status(409).json({ success: false, message: 'Phone number already registered' });
-
-  const phoneVerified = await consumeProviderPhoneVerification(
-    normalizeProviderPhone(normalizedPhone),
-    phoneVerificationToken
-  );
-  if (!phoneVerified) {
-    return res.status(403).json({ success: false, message: 'Verify this mobile number before submitting the application.' });
-  }
 
   let user;
   let provider;
@@ -243,8 +232,8 @@ export const createProviderRegistrationHandler = ({
       role: 'provider',
       approvalStatus: 'Pending',
     });
-    uploadReferences = await storeUploads(req.files, user._id);
-    user.profilePhoto = uploadReferences.profilePhoto;
+    uploadReferences = await storeUploads({ profilePhoto: req.file }, user._id);
+    user.profilePhoto = uploadReferences.profilePhoto || '';
     await user.save();
     const category = serviceCategory;
     provider = await Provider.create({
@@ -256,7 +245,6 @@ export const createProviderRegistrationHandler = ({
       description: description.trim(),
       isVerified: false,
       isActive: true,
-      documents: uploadReferences.documents,
     });
     await Service.create({
       name: `${serviceCategory} Service`,

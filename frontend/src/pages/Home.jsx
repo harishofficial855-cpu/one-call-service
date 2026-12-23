@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import ServiceCardMenu from '../components/ServiceCardMenu';
+import ProviderContactButtons from '../components/ProviderContactButtons';
 import EditServiceModal from '../components/EditServiceModal';
 import Toast from '../components/Toast';
 import { SERVICE_AREAS } from '../seo/servicePages';
@@ -17,6 +18,11 @@ import { API_URL } from '../services/apiConfig';
 import { fetchServices } from '../services/serviceApi';
 import PublicProviderDirectory from '../components/PublicProviderDirectory';
 import { categorySlug, fetchPublishedCategoryPages } from '../services/categoryLandingApi';
+import { trackProviderClick } from '../services/tracking';
+
+const absoluteMediaUrl = (url) => !url?.startsWith('/')
+  ? url
+  : `${API_URL.replace(/\/api\/?$/, '')}${url}`;
 
 const CATEGORY_ICONS = [
   [/haircut/i, Scissors],
@@ -117,9 +123,9 @@ export function ServiceCard({ service, onDeleted, onEdit }) {
 
   return (
     <article className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-1 hover:border-blue-200 hover:shadow-xl hover:shadow-blue-950/10">
-      <Link to={`/services/${service._id}`} className="relative block h-48 overflow-hidden bg-blue-50" aria-label={`View ${service.name}`}>
+      <Link to={`/services/${service._id}`} className="relative block h-32 overflow-hidden bg-blue-50 sm:h-48" aria-label={`View ${service.name}`}>
         {image && !imageFailed ? (
-          <img src={image} alt={service.name} loading="lazy" onError={() => setImageFailed(true)} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+          <img src={absoluteMediaUrl(image)} alt={service.name} loading="lazy" onError={() => setImageFailed(true)} className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
         ) : (
           <div className="flex h-full items-center justify-center bg-gradient-to-br from-blue-50 to-sky-100">
             <CategoryIcon className="h-14 w-14 text-blue-600" strokeWidth={1.5} aria-hidden="true" />
@@ -135,10 +141,10 @@ export function ServiceCard({ service, onDeleted, onEdit }) {
           </span>
         )}
       </Link>
-      <div className="p-5">
+      <div className="p-3 sm:p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <Link to={`/services/${service._id}`} className="text-lg font-bold text-slate-900 transition hover:text-blue-700">
+            <Link to={`/services/${service._id}`} className="text-sm font-bold text-slate-900 transition hover:text-blue-700 sm:text-lg">
               {service.name}
             </Link>
             {service.providerName && (
@@ -151,31 +157,48 @@ export function ServiceCard({ service, onDeleted, onEdit }) {
               </p>
             )}
           </div>
-          {service.basePrice != null && (
-            <p className="shrink-0 text-right text-lg font-extrabold text-blue-800">
-              ₹{service.basePrice}
-              {service.originalPrice > service.basePrice && <span className="ml-1 text-xs font-medium text-slate-400 line-through">₹{service.originalPrice}</span>}
-              <span className="block text-[11px] font-medium text-slate-400">{service.priceType === 'Fixed' ? 'fixed price' : service.priceType === 'Inspection' ? 'inspection charge' : 'starting price'}</span>
-              {service.discountPercent > 0 && <span className="mt-1 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">{service.discountPercent}% off</span>}
-            </p>
-          )}
+          {service.basePrice != null && (() => {
+            const sellingPrice = Number(service.basePrice);
+            const originalPrice = Number(service.originalPrice);
+            const hasDiscount = Number.isFinite(originalPrice) && originalPrice > sellingPrice;
+            const discount = hasDiscount ? Math.round((originalPrice - sellingPrice) / originalPrice * 100) : 0;
+            return (
+              <p className="shrink-0 text-right text-base font-extrabold text-blue-800 sm:text-lg">
+                ₹{sellingPrice.toLocaleString('en-IN')}
+                {hasDiscount && <span className="ml-1 text-xs font-medium text-slate-400 line-through">₹{originalPrice.toLocaleString('en-IN')}</span>}
+                <span className="block text-[10px] font-medium text-slate-400 sm:text-[11px]">{service.priceType === 'Fixed' ? 'fixed price' : service.priceType === 'Inspection' ? 'inspection charge' : 'starting price'}</span>
+                {discount > 0 && <span className="mt-1 inline-block rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">{discount}% off</span>}
+              </p>
+            );
+          })()}
         </div>
-        {service.description && <p className="mt-3 line-clamp-2 text-sm leading-6 text-slate-600">{service.description}</p>}
+        {service.description && <p className="mt-2 line-clamp-2 text-xs leading-5 text-slate-600 sm:mt-3 sm:text-sm sm:leading-6">{service.description}</p>}
         {(service.serviceLocation || service.estimatedTime || service.availableTime) && (
           <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500">
             {service.serviceLocation && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-blue-600" />{service.serviceLocation}</span>}
             {(service.estimatedTime || service.availableTime) && <span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5 text-blue-600" />{service.estimatedTime || service.availableTime}</span>}
           </div>
         )}
-        <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
-          <Link to={`/services/${service._id}`} className="inline-flex items-center gap-2 text-sm font-bold text-blue-700 hover:text-blue-900">
-            View details <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 sm:mt-5 sm:pt-4">
+          <Link to={`/services/${service._id}`} className="inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:text-blue-900 sm:gap-2 sm:text-sm">
+            View details <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
           </Link>
-          <Link to="/booking" state={{ serviceId: service._id }} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white hover:bg-blue-800">
-            Book now
+          <Link to="/booking" state={{ serviceId: service._id }} className="rounded-lg bg-blue-700 px-2 py-2 text-[10px] font-bold text-white hover:bg-blue-800 sm:px-3 sm:text-xs">
+            Add / Book
           </Link>
           <ServiceCardMenu service={service} onDeleted={onDeleted} onEdit={onEdit} />
         </div>
+        <ProviderContactButtons
+          phoneNumber={service.phone}
+          whatsappNumber={service.phone}
+          serviceName={service.name}
+          callLabel="Call Now"
+          whatsappLabel="WhatsApp"
+          size="tiny"
+          className="mt-3 grid grid-cols-2 gap-2"
+          onCallClick={() => trackProviderClick(service._id, 'call')}
+          onWhatsAppClick={() => trackProviderClick(service._id, 'whatsapp')}
+        />
       </div>
     </article>
   );
@@ -274,9 +297,6 @@ export default function Home() {
   }, [showToast]);
 
   const goToSearch = (search) => navigate(search ? `/services?${search}` : '/services');
-  const absoluteMediaUrl = (url) => !url?.startsWith('/')
-    ? url
-    : `${API_URL.replace(/\/api\/?$/, '')}${url}`;
   const mensSalonServices = services.filter((service) => {
     const text = `${service.name || ''} ${service.category || ''}`.toLowerCase();
     if (text.includes('shoulder')) return false;
@@ -391,13 +411,13 @@ export default function Home() {
             </Link>
           </div>
           {loading ? (
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
               {Array.from({ length: 3 }, (_, index) => <div key={index} className="h-80 animate-pulse rounded-2xl bg-slate-100" />)}
             </div>
           ) : loadError ? (
             <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-800">{loadError}</div>
           ) : services.length ? (
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
               {services.slice(0, 6).map((service) => (
                 <ServiceCard key={service._id} service={service} onDeleted={handleDeleted} onEdit={setEditService} />
               ))}
@@ -425,7 +445,7 @@ export default function Home() {
           <div className="container-custom">
             <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-700">Most reviewed</p>
             <h2 className="mt-2 text-3xl font-extrabold text-slate-900 sm:text-4xl">Trending services</h2>
-            <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
               {trendingServices.map((service) => (
                 <ServiceCard key={service._id} service={service} onDeleted={handleDeleted} onEdit={setEditService} />
               ))}
