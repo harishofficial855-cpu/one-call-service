@@ -75,9 +75,8 @@ providerServiceVerificationAuditSchema.pre('findOneAndUpdate', appendOnlyError);
 providerServiceVerificationAuditSchema.pre('replaceOne', appendOnlyError);
 providerServiceVerificationAuditSchema.pre('deleteOne', appendOnlyError);
 providerServiceVerificationAuditSchema.pre('deleteMany', appendOnlyError);
-providerServiceVerificationAuditSchema.pre('save', function enforceAppendOnly(next) {
-  if (!this.isNew) return next(new mongoose.Error('Provider verification audit records are append-only'));
-  return next();
+providerServiceVerificationAuditSchema.pre('save', function enforceAppendOnly() {
+  if (!this.isNew) throw new mongoose.Error('Provider verification audit records are append-only');
 });
 
 export default mongoose.model('ProviderServiceVerificationAudit', providerServiceVerificationAuditSchema);
