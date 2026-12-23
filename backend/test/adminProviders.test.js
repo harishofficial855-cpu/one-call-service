@@ -80,6 +80,36 @@ test('admin provider listing returns profile and legacy accounts without exposin
     serviceDescription: 'ARMOD Wire Running',
     createdAt: new Date('2025-01-02T00:00:00.000Z'),
   };
+  const profileServices = Array.from({ length: 7 }, (_value, index) => ({
+    _id: `507f1f77bcf86cd7994390${(20 + index).toString(16).padStart(2, '0')}`,
+    name: index === 0 ? 'Electrical Services Service' : `Registered work ${index + 1}`,
+    category: index === 0 ? 'Electrical Services' : 'Plumber',
+    description: index === 0 ? 'ARMOD Wire Running' : '',
+    createdBy: userId,
+    image: index === 0
+      ? 'provider-service-image'
+      : `/api/media/file/507f1f77bcf86cd7994391${(20 + index).toString(16).padStart(2, '0')}`,
+    basePrice: index === 0 ? 0 : 100 + index,
+    originalPrice: null,
+    discountPercent: 0,
+    commissionPercent: 10,
+    approvalStatus: index === 0 ? 'Pending' : 'Approved',
+    moderationStatus: 'Active',
+    isActive: index !== 0,
+  }));
+  const legacyService = {
+    _id: '507f1f77bcf86cd799439199',
+    name: 'Legacy work',
+    category: 'House Cleaning',
+    createdBy: legacyUser._id,
+    description: 'Existing legacy description',
+    experience: '5 years',
+    serviceLocation: 'Hanamkonda',
+    providerName: 'Legacy Provider',
+    image: '/api/media/file/507f1f77bcf86cd799439198',
+    basePrice: 250,
+    isActive: true,
+  };
 
   process.env.JWT_SECRET = 'admin-provider-list-test-secret';
   Provider.find = () => queryFor(
@@ -94,34 +124,12 @@ test('admin provider listing returns profile and legacy accounts without exposin
     assert.deepEqual(filter, { role: 'provider' });
     return queryFor([profileUser, legacyUser], (fields) => { userProjection = fields; });
   };
-  const profileService = {
-    _id: '507f1f77bcf86cd799439015',
-    name: 'Electrical Services Service',
-    category: 'Electrical Services',
-    createdBy: userId,
-    description: 'ARMOD Wire Running',
-    basePrice: 0,
-    originalPrice: null,
-    discountPercent: 0,
-    commissionPercent: 10,
-    image: 'provider-service-image',
-    approvalStatus: 'Pending',
-    moderationStatus: 'Active',
-    isActive: false,
-  };
-  Service.find = () => queryFor([profileService, {
-    _id: '507f1f77bcf86cd799439016',
-    name: 'House Cleaning Service',
-    category: 'House Cleaning',
-    createdBy: legacyUser._id,
-    description: 'Existing legacy description',
-    experience: '5 years',
-    serviceLocation: 'Hanamkonda',
-    providerName: 'Legacy Provider',
-    basePrice: 250,
-    approvalStatus: 'Pending',
-    isActive: false,
-  }], undefined);
+  Service.find = () => queryFor([...profileServices, legacyService], (fields) => {
+    assert.match(fields, /name/);
+    assert.match(fields, /image/);
+    assert.match(fields, /basePrice/);
+    assert.match(fields, /approvalStatus/);
+  });
   ProviderServiceVerification.find = () => queryFor([], {});
 
   const app = express();
@@ -158,20 +166,23 @@ test('admin provider listing returns profile and legacy accounts without exposin
     assert.equal(body.providers[1].serviceCategory, 'House Cleaning');
     assert.equal(body.providers.filter((provider) => provider.userId._id === userId).length, 1);
     assert.equal(body.providers[0]._id, profile._id);
+    assert.equal(body.providers[0].providerProfileId, profile._id);
+    assert.equal(body.providers[0].userId._id, userId);
+    assert.equal(body.providers[0].legacyMappingStatus, 'ambiguous');
+    assert.equal(body.providers[0].exactMatches.length, 7);
+    assert.deepEqual(body.providers[0].exactMatches.map((service) => service.name), profileServices.map((service) => service.name));
+    assert.equal(body.providers[0].exactMatches[0].image, 'provider-service-image');
+    assert.equal(body.providers[0].exactMatches[0].basePrice, 0);
     assert.equal(body.providers[0].approvalStatus, 'Approved');
     assert.equal(body.providers[0].isVerified, false);
     assert.equal(body.providers[0].accountIsActive, true);
     assert.equal(body.providers[0].userId.serviceDescription, 'ARMOD Wire Running');
-    assert.equal(body.providers[0].exactMatches.length, 1);
-    assert.equal(body.providers[0].exactMatches[0]._id, profileService._id);
     assert.equal(body.providers[0].manualCandidates.length, 0);
-    assert.equal(body.providers[0].legacyMappingStatus, 'verified');
     assert.equal(body.providers[1].isVerified, null);
     assert.equal(body.providers[1]._id, legacyUser._id);
     assert.equal(body.providers[1].isActive, false);
     assert.equal(body.providers[1].approvalStatus, 'Rejected');
     assert.equal(body.providers[1].rejectionReason, 'Original rejection reason');
-    assert.equal(body.providers.filter((provider) => provider.userId._id === userId).length, 1);
     assert.equal('bankDetails' in body.providers[0], false);
     assert.equal('documents' in body.providers[0], false);
     assert.doesNotMatch(providerProjection, /bankDetails|documents/);

@@ -429,7 +429,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       .sort({ createdAt: -1 })
       .lean(),
     Service.find({})
-      .select('name category description experience serviceLocation address availableTime providerName phone createdBy basePrice originalPrice discountPercent commissionPercent image approvalStatus moderationStatus isActive isDeleted archivedAt deletedAt')
+      .select('_id name category description experience serviceLocation address availableTime providerName phone createdBy image basePrice originalPrice discountPercent commissionPercent approvalStatus moderationStatus isActive isDeleted archivedAt deletedAt')
       .lean(),
     ProviderServiceVerification.find().lean(),
   ]);
