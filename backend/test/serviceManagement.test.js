@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import AdminCredential from '../models/AdminCredential.js';
 import Service from '../models/Service.js';
 import ServiceAdminAudit from '../models/ServiceAdminAudit.js';
+import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
 import User from '../models/User.js';
 import adminRoutes from '../routes/adminRoutes.js';
 import serviceRoutes from '../routes/serviceRoutes.js';
@@ -270,6 +271,54 @@ test('admin can manage provider-owned services through audited admin endpoints',
   }
 });
 
+test('admin service list resolves legacy provider details through an explicit verification link', async () => {
+  const auth = setupAuth();
+  const originals = {
+    serviceFind: Service.find,
+    providerVerificationFind: ProviderServiceVerification.find,
+  };
+  const serviceId = new mongoose.Types.ObjectId();
+  const providerAccount = {
+    _id: new mongoose.Types.ObjectId(),
+    name: 'Verified Legacy Provider',
+    email: 'legacy-provider@example.test',
+    phone: '9000000001',
+    role: 'provider',
+    approvalStatus: 'Pending',
+    isActive: true,
+  };
+  Service.find = () => query([{
+    _id: serviceId,
+    name: 'Legacy plumbing',
+    providerName: 'Legacy Provider',
+    phone: '9000000001',
+    createdBy: null,
+  }]);
+  ProviderServiceVerification.find = () => query([{
+    providerUserId: providerAccount,
+    selectedServiceIds: [serviceId],
+  }]);
+
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const response = await request(
+      baseUrl,
+      '/api/admin/services',
+      auth.token('environment-admin', 'admin')
+    );
+    assert.equal(response.status, 200);
+    const { services } = await response.json();
+    assert.equal(services[0].providerAccount.email, providerAccount.email);
+    assert.equal(services[0].providerAccount.approvalStatus, 'Pending');
+    assert.equal(services[0].providerLinkStatus, 'linked');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    Service.find = originals.serviceFind;
+    ProviderServiceVerification.find = originals.providerVerificationFind;
+    auth.restore();
+  }
+});
+
 test('provider service writes enforce ownership and ignore client-supplied identity', async () => {
   const auth = setupAuth();
   const originals = {
@@ -488,6 +537,61 @@ test('admin cannot approve a provider service before the provider account is app
     Service.findOneAndUpdate = originals.serviceFindOneAndUpdate;
     ServiceAdminAudit.create = originals.auditCreate;
     User.findById = originals.userFindById;
+    auth.restore();
+  }
+});
+
+test('admin cannot approve an unlinked legacy provider service', async () => {
+  const auth = setupAuth();
+  const originals = {
+    startSession: mongoose.startSession,
+    serviceFindById: Service.findById,
+    serviceFindOneAndUpdate: Service.findOneAndUpdate,
+    auditCreate: ServiceAdminAudit.create,
+    providerVerificationFind: ProviderServiceVerification.find,
+  };
+  const serviceId = new mongoose.Types.ObjectId().toString();
+  let mutationCalled = false;
+  mongoose.startSession = async () => ({
+    async withTransaction(callback) { await callback(); },
+    async endSession() {},
+  });
+  Service.findById = () => query({
+    _id: new mongoose.Types.ObjectId(serviceId),
+    createdBy: null,
+    providerName: 'Legacy Provider',
+    phone: '9000000001',
+    approvalStatus: 'Pending',
+    moderationStatus: 'Active',
+    isActive: false,
+    updatedAt: new Date(),
+  });
+  ProviderServiceVerification.find = () => query([]);
+  Service.findOneAndUpdate = async () => {
+    mutationCalled = true;
+    return null;
+  };
+  ServiceAdminAudit.create = async () => [];
+
+  const { server, baseUrl } = await startTestServer();
+  try {
+    const response = await request(
+      baseUrl,
+      `/api/admin/services/${serviceId}/status`,
+      auth.token('environment-admin', 'admin'),
+      'PATCH',
+      { action: 'approve' }
+    );
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).message, /Link this service to a provider account/);
+    assert.equal(mutationCalled, false);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    mongoose.startSession = originals.startSession;
+    Service.findById = originals.serviceFindById;
+    Service.findOneAndUpdate = originals.serviceFindOneAndUpdate;
+    ServiceAdminAudit.create = originals.auditCreate;
+    ProviderServiceVerification.find = originals.providerVerificationFind;
     auth.restore();
   }
 });

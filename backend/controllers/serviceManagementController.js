@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import Service, { SERVICE_CATEGORIES } from '../models/Service.js';
 import ServiceAdminAudit from '../models/ServiceAdminAudit.js';
 import ServiceCategory from '../models/ServiceCategory.js';
+import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
 import User from '../models/User.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
@@ -26,7 +27,7 @@ const SNAPSHOT_FIELDS = [
   'discountPercent', 'priceType', 'inspectionCharge', 'durationMinutes',
   'image', 'estimatedTime', 'isActive', 'approvalStatus', 'moderationStatus',
   'rejectionReason', 'suspensionReason', 'reviewedByAdminId', 'reviewedAt',
-  'deletedAt', 'deletedByAdminId', 'createdBy',
+  'deletedAt', 'deletedByAdminId', 'isDeleted', 'archivedAt', 'createdBy',
 ];
 
 class ServiceManagementError extends Error {
@@ -113,7 +114,7 @@ const recordAdminMutation = async ({ serviceId, adminId, action, reason = '', mu
     let result;
     await session.withTransaction(async () => {
       const service = await Service.findById(serviceId).session(session).lean();
-      if (!service || service.deletedAt) {
+      if (!service || service.deletedAt || service.archivedAt || service.isDeleted) {
         throw new ServiceManagementError(404, 'Service not found.');
       }
 
@@ -144,12 +145,97 @@ const recordAdminMutation = async ({ serviceId, adminId, action, reason = '', mu
   }
 };
 
+const hasProviderIdentity = (service) => Boolean(
+  service.providerName?.trim() || service.phone?.trim()
+);
+
+const requireApprovedServiceProvider = async (service, session, action) => {
+  let providerId = service.createdBy;
+  if (!providerId && hasProviderIdentity(service)) {
+    let query = ProviderServiceVerification.find({ selectedServiceIds: service._id })
+      .select('providerUserId');
+    if (session) query = query.session(session);
+    const verifications = await query.lean();
+    const providerIds = [...new Set(verifications.map(({ providerUserId }) => String(providerUserId)))];
+    if (providerIds.length !== 1) {
+      throw new ServiceManagementError(
+        409,
+        providerIds.length
+          ? 'A single verified provider association is required before managing this service.'
+          : 'Link this service to a provider account and approve the provider before managing it.'
+      );
+    }
+    [providerId] = providerIds;
+  }
+  if (!providerId) return;
+
+  const owner = await User.findById(providerId)
+    .select('role approvalStatus isActive')
+    .session(session)
+    .lean();
+  if (!owner || owner.role !== 'provider' || owner.isActive === false || owner.approvalStatus !== 'Approved') {
+    const message = action === 'activate'
+      ? 'Only services owned by an active, approved provider can be activated.'
+      : 'Approve the provider account before approving its services.';
+    throw new ServiceManagementError(409, message);
+  }
+};
+
 export const getAdminServices = asyncHandler(async (req, res) => {
   const services = await Service.find()
     .sort({ category: 1, name: 1 })
     .populate('createdBy', 'name email phone role approvalStatus isActive')
     .lean();
-  res.status(200).json({ success: true, count: services.length, services });
+  const providerOwnedLegacyServices = services.filter(
+    (service) => !service.createdBy && hasProviderIdentity(service)
+  );
+  const providerLinks = new Map();
+  if (providerOwnedLegacyServices.length) {
+    const verifications = await ProviderServiceVerification.find({
+      selectedServiceIds: { $in: providerOwnedLegacyServices.map(({ _id }) => _id) },
+    })
+      .select('providerUserId selectedServiceIds')
+      .populate('providerUserId', 'name email phone role approvalStatus isActive')
+      .lean();
+    for (const verification of verifications) {
+      for (const serviceId of verification.selectedServiceIds || []) {
+        const key = String(serviceId);
+        const owners = providerLinks.get(key) || new Map();
+        const provider = verification.providerUserId;
+        owners.set(String(provider?._id || provider), provider);
+        providerLinks.set(key, owners);
+      }
+    }
+  }
+  const rows = services.map((service) => {
+    if (service.createdBy) {
+      const providerAccount = typeof service.createdBy === 'object' && service.createdBy.email
+        ? service.createdBy
+        : null;
+      return {
+        ...service,
+        providerAccount,
+        providerLinkStatus: providerAccount ? 'linked' : 'unlinked',
+      };
+    }
+    if (!hasProviderIdentity(service)) {
+      return { ...service, providerAccount: null, providerLinkStatus: 'platform' };
+    }
+    const owners = providerLinks.get(String(service._id));
+    if (!owners?.size) {
+      return { ...service, providerAccount: null, providerLinkStatus: 'unlinked' };
+    }
+    if (owners.size > 1) {
+      return { ...service, providerAccount: null, providerLinkStatus: 'ambiguous' };
+    }
+    const [providerAccount] = owners.values();
+    return {
+      ...service,
+      providerAccount: typeof providerAccount === 'object' ? providerAccount : null,
+      providerLinkStatus: typeof providerAccount === 'object' ? 'linked' : 'unlinked',
+    };
+  });
+  res.status(200).json({ success: true, count: rows.length, services: rows });
 });
 
 export const createAdminService = asyncHandler(async (req, res) => {
@@ -234,15 +320,7 @@ export const updateAdminServiceStatus = asyncHandler(async (req, res) => {
     mutate: async (current, session) => {
       const now = new Date();
       if (action === 'approve') {
-        if (current.createdBy) {
-          const owner = await User.findById(current.createdBy)
-            .select('role approvalStatus isActive')
-            .session(session)
-            .lean();
-          if (!owner || owner.role !== 'provider' || owner.isActive === false || owner.approvalStatus !== 'Approved') {
-            throw new ServiceManagementError(409, 'Approve the provider account before approving its services.');
-          }
-        }
+        await requireApprovedServiceProvider(current, session, action);
         return {
           changes: {
             approvalStatus: 'Approved',
@@ -269,15 +347,7 @@ export const updateAdminServiceStatus = asyncHandler(async (req, res) => {
         if (current.approvalStatus !== 'Approved' || current.moderationStatus === 'Suspended') {
           throw new ServiceManagementError(409, 'Only approved, non-suspended services can be activated.');
         }
-        if (current.createdBy) {
-          const owner = await User.findById(current.createdBy)
-            .select('role approvalStatus isActive')
-            .session(session)
-            .lean();
-          if (!owner || owner.role !== 'provider' || owner.isActive === false || owner.approvalStatus !== 'Approved') {
-            throw new ServiceManagementError(409, 'Only services owned by an active, approved provider can be activated.');
-          }
-        }
+        await requireApprovedServiceProvider(current, session, action);
         return { changes: { isActive: true } };
       }
       if (action === 'deactivate') return { changes: { isActive: false } };
