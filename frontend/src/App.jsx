@@ -27,7 +27,6 @@ const PortalLogin = lazy(() => import('./pages/PortalLogin'));
 const LoginSelection = lazy(() => import('./pages/LoginSelection'));
 const CustomerRegistration = lazy(() => import('./pages/CustomerRegistration'));
 const ProviderRegistration = lazy(() => import('./pages/ProviderRegistration'));
-const ProviderRegistrationPayment = lazy(() => import('./pages/ProviderRegistrationPayment'));
 const DoctorAuth = lazy(() => import('./pages/DoctorAuth'));
 const DoctorDashboard = lazy(() => import('./pages/DoctorDashboard'));
 
@@ -137,7 +136,6 @@ function AppLayout({ user }) {
               <Route path="/login" element={<LoginSelection />} />
               <Route path="/register-provider" element={<ProviderRegistration />} />
               <Route path="/provider/register" element={<ProviderRegistration />} />
-              <Route path="/provider/registration/payment" element={<ProviderRegistrationPayment />} />
 
               {/* Hospital portal */}
               <Route path="/hospital" element={<HospitalPortal />} />

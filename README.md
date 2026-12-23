@@ -145,30 +145,30 @@ npm run dev
 
 The frontend will start at: **http://localhost:5173**
 
-### Provider Registration Payments (Cashfree)
+### Provider Registration
 
-Provider registration requires a server-created ₹1,000 INR Cashfree payment
-link. Copy the Cashfree variables from `backend/.env.example` into the backend
-deployment environment only. Use Cashfree sandbox credentials and
-`CASHFREE_ENVIRONMENT=sandbox` until you have completed a real sandbox checkout
-and verified its signed webhook. Set `CASHFREE_RETURN_URL` to the exact HTTPS
-frontend route `/provider/registration/payment`, and `PUBLIC_API_URL` to the
-HTTPS backend origin. Configure Cashfree to send payment-link webhooks to
-`/api/payments/cashfree/provider-registration/webhook`.
-
-The registration endpoint returns a payment URL, but no provider account is
-marked paid from browser redirects. The status page and signed webhook both
-retrieve the payment link from Cashfree and verify its registration ID, INR
-amount, and paid state before persisting payment. Never use frontend environment
-variables for Cashfree credentials. Live payments are not verified until the
-merchant credentials, webhook delivery, and sandbox/production account settings
-have been tested in the deployment environment.
+Provider applications are submitted without a payment step. Provider registration
+requires a verified Indian mobile number, a profile image, and an identity
+document; administrators review each application before approval. Configure
+`MSG91_AUTH_KEY` and `MSG91_OTP_TEMPLATE_ID` in the backend environment for
+mobile verification. Keep the MSG91 key server-side, and configure the MSG91 OTP
+template and its expiry in the MSG91 dashboard. Uploaded identity files are
+stored in the `providerUploads` GridFS bucket and are accessible to the provider
+and active administrators only.
 
 ### Bookings, Provider Requests, and Reviews
 
 Customer bookings use the active service price from MongoDB, require a future
 India Standard Time date and an `HH:mm` time, and are offered only to approved
 providers whose category and service coverage match the requested address.
+Provider-owned service records are individual works grouped under one provider
+card. Providers manage their own works; admins can manage works from the provider
+record in the admin dashboard. Work changes persist to the `Services` collection,
+deleted items are archived to preserve historical booking references, and a
+booking for a provider work is routed only to that work's owner using the saved
+MongoDB price. Add real provider-confirmed work names and prices; no example
+offers are seeded. Customer provider cards publish only when the catalog has at
+least 7 active, priced works (10 recommended).
 Providers accept requests atomically; MongoDB indexes reserve a provider's
 date/time slot and prevent duplicate active requests. Providers progress their
 own accepted bookings through arrival, service start, and completion. Only the
@@ -186,30 +186,19 @@ schemas. If a database already contains duplicate active customer slots,
 reserved provider slots, or multiple reviews per booking, resolve those records
 before enabling the new indexes.
 
-Customer service and membership checkout use Cashfree order sessions. Set
-`CASHFREE_SERVICE_RETURN_URL` and `CASHFREE_MEMBERSHIP_RETURN_URL` to HTTPS
-frontend routes, and keep `CASHFREE_EASY_SPLIT_ENABLED=false` until Cashfree has
-enabled Easy Split for the merchant account and vendor KYC has been approved.
-Each approved provider must submit payout and identity details from the provider
-dashboard before vendor onboarding. Online service checkout is available only
-after a provider accepts the booking and the vendor is active. Payment status is
-updated only after a signed Cashfree webhook and a server-side order lookup
-confirm the INR amount. Easy Split attempts are delayed for two minutes after
-payment confirmation and retried with persisted idempotency keys.
-
-Inspection-priced services allow the assigned provider to send a quotation;
-customers must accept it before online checkout. Membership plans and discounts
-are managed in the admin dashboard and are applied during booking creation with
-an atomic usage counter. Pending booking requests expire after
+Service bookings currently use Cash on Service; online checkout is unavailable.
+Cash payments remain pending until an authorized administrator records
+collection. Free membership plans can be activated, while paid membership
+checkout is unavailable. Inspection-priced services allow the assigned provider
+to send a quotation that the customer can accept or reject. Membership plans and
+discounts are managed in the admin dashboard and are applied during booking
+creation with an atomic usage counter. Pending booking requests expire after
 `BOOKING_REQUEST_EXPIRY_MINUTES` (default 30), and appointment reminders are
 persisted before notification delivery.
 
-Cashfree sandbox, merchant Easy Split enablement, vendor KYC, webhook delivery,
-refund settlement, and MongoDB Atlas transaction behavior have not been
-production-verified by the repository test suite. Use sandbox credentials and
-an Atlas replica set to complete end-to-end verification before production
-payments. Cash on Service remains pending until collection is recorded by an
-authorized administrator; client requests cannot mark a booking paid.
+Booking and membership persistence use MongoDB transactions where needed; run
+the application against an Atlas replica set (or an equivalent transaction-
+capable MongoDB deployment). Client requests cannot mark a booking paid.
 
 ## 📱 Features Implemented
 
@@ -543,6 +532,9 @@ the backend service and include this collection in secure backups.
 - `GET /api/auth/me` - Get current user profile
 - `PUT /api/auth/profile` - Update profile
 - `PUT /api/auth/change-password` - Change password
+- `POST /api/auth/provider/phone-otp/request` - Send provider registration OTP through MSG91
+- `POST /api/auth/provider/phone-otp/verify` - Verify OTP and issue a one-use registration token
+- `POST /api/auth/provider/register` - Submit a multipart provider application for admin review; no registration payment is required
 
 ### Services
 - `GET /api/services` and `GET /api/services/:id` - Get approved, active services

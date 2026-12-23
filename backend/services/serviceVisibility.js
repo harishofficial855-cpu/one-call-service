@@ -1,6 +1,8 @@
 export const publicServiceFilter = (filter = {}) => ({
   ...filter,
   isActive: true,
+  isDeleted: { $ne: true },
+  archivedAt: null,
   deletedAt: null,
   moderationStatus: { $ne: 'Suspended' },
   $and: [

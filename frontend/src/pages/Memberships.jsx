@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Crown } from 'lucide-react';
 import api from '../services/api';
-import { openCashfreeCheckout } from '../services/cashfreeCheckout';
 
 export default function Memberships() {
   const [plans, setPlans] = useState([]);
@@ -39,11 +38,6 @@ export default function Memberships() {
     setMessage('');
     try {
       const { data } = await api.post(`/memberships/plans/${plan._id}/purchase`);
-      if (data.paymentSessionId) {
-        const result = await openCashfreeCheckout(data.paymentSessionId, data.cashfreeEnvironment);
-        if (result?.error) throw new Error(result.error.message || 'Cashfree checkout could not be started.');
-        return;
-      }
       setMessage(data.message || `${plan.name} membership activated.`);
       await loadMemberships();
     } catch (requestError) {
@@ -96,9 +90,10 @@ export default function Memberships() {
                     <li key={benefit} className="flex gap-2"><Check className="h-4 w-4 shrink-0 text-emerald-600" />{benefit}</li>
                   ))}
                 </ul>
-                <button type="button" disabled={busyPlan === plan._id} onClick={() => purchase(plan)} className="mt-6 rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">
-                  {busyPlan === plan._id ? 'Processing...' : 'Choose membership'}
+                <button type="button" disabled={busyPlan === plan._id || Number(plan.price) > 0} onClick={() => purchase(plan)} className="mt-6 rounded-xl bg-blue-700 px-4 py-3 text-sm font-bold text-white hover:bg-blue-800 disabled:opacity-50">
+                  {busyPlan === plan._id ? 'Processing...' : Number(plan.price) > 0 ? 'Paid checkout unavailable' : 'Activate free membership'}
                 </button>
+                {Number(plan.price) > 0 && <p className="mt-2 text-xs text-slate-500">Paid membership checkout is temporarily unavailable.</p>}
               </article>
             ))}
           </div>

@@ -1,12 +1,8 @@
 import Booking from '../models/Booking.js';
 import Notification from '../models/Notification.js';
 import Provider from '../models/Provider.js';
-import Payment from '../models/Payment.js';
-import Commission from '../models/Commission.js';
 import mongoose from 'mongoose';
-import { randomUUID } from 'node:crypto';
 import { emitToUser } from './realtime.js';
-import { splitEasySplitOrder } from './cashfree.js';
 
 const ACTIVE_APPOINTMENT_STATUSES = ['Accepted', 'Confirmed', 'Provider Assigned', 'On The Way'];
 const MINUTE_MS = 60 * 1000;
@@ -141,84 +137,9 @@ const sendUpcomingReminders = async (now) => {
   }
 };
 
-const processDueEasySplits = async (now) => {
-  if (process.env.CASHFREE_EASY_SPLIT_ENABLED !== 'true') return;
-  const candidates = await Payment.find({
-    status: 'Paid',
-    easySplitStatus: { $in: ['Pending', 'Failed', 'Processing'] },
-    easySplitNextAttemptAt: { $lte: now },
-  }).select('+easySplitIdempotencyKey').limit(25).lean();
-
-  for (const candidate of candidates) {
-    const idempotencyKey = candidate.easySplitIdempotencyKey || randomUUID();
-    const claimed = await Payment.findOneAndUpdate(
-      {
-        _id: candidate._id,
-        status: 'Paid',
-        easySplitStatus: { $in: ['Pending', 'Failed', 'Processing'] },
-        easySplitNextAttemptAt: { $lte: now },
-      },
-      {
-        $set: {
-          easySplitStatus: 'Processing',
-          easySplitIdempotencyKey: idempotencyKey,
-          easySplitNextAttemptAt: new Date(now.getTime() + 5 * MINUTE_MS),
-        },
-        $inc: { easySplitAttemptCount: 1 },
-      },
-      { returnDocument: 'after' }
-    ).select('+easySplitIdempotencyKey');
-    if (!claimed) continue;
-
-    try {
-      const booking = await Booking.findById(claimed.bookingId).select('providerId commissionRate');
-      const provider = booking?.providerId
-        ? await Provider.findOne({
-          _id: booking.providerId,
-          isActive: true,
-          isVerified: true,
-          cashfreeVendorStatus: 'Active',
-        }).select('cashfreeVendorId')
-        : null;
-      if (!booking || !provider?.cashfreeVendorId) {
-        throw new Error('Assigned provider is not active for Easy Split.');
-      }
-
-      await splitEasySplitOrder({
-        orderId: claimed.cashfreeOrderId,
-        vendorId: provider.cashfreeVendorId,
-        vendorPercentage: 100 - Number(booking.commissionRate ?? 10),
-        idempotencyKey,
-      });
-      await Payment.updateOne(
-        { _id: claimed._id, easySplitStatus: 'Processing' },
-        { $set: { easySplitStatus: 'Split', easySplitLastError: '' }, $unset: { easySplitNextAttemptAt: 1 } }
-      );
-      await Commission.updateOne(
-        { bookingId: booking._id, settlementStatus: { $ne: 'Settled' } },
-        { $set: { settlementStatus: 'Split' } }
-      );
-    } catch (error) {
-      const delayMinutes = Math.min(60, 2 ** Math.min(claimed.easySplitAttemptCount, 6));
-      await Payment.updateOne(
-        { _id: claimed._id, easySplitStatus: 'Processing' },
-        {
-          $set: {
-            easySplitStatus: 'Failed',
-            easySplitLastError: 'Easy Split request failed. It will be retried.',
-            easySplitNextAttemptAt: new Date(now.getTime() + delayMinutes * MINUTE_MS),
-          },
-        }
-      );
-      console.error(`Cashfree Easy Split failed for payment ${claimed._id}:`, error?.name || 'UnknownError');
-    }
-  }
-};
-
 export const runBookingJobs = async (now = new Date()) => {
   await expirePendingRequests(now);
   await sendUpcomingReminders(now);
-  await processDueEasySplits(now);
 };
 
 export const startBookingJobs = () => {

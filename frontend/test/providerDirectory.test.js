@@ -14,6 +14,7 @@ const providers = [
     serviceCategory: 'Plumber',
     location: 'Warangal',
     serviceLocations: ['Hanamkonda'],
+    works: Array.from({ length: 7 }, (_, index) => ({ _id: `work-${index}` })),
     isActive: true,
     isVerified: true,
   },
@@ -24,6 +25,7 @@ const providers = [
     location: 'Warangal',
     isActive: true,
     isVerified: false,
+    works: Array.from({ length: 7 }, (_, index) => ({ _id: `unverified-work-${index}` })),
   },
   {
     _id: 'inactive',
@@ -32,6 +34,16 @@ const providers = [
     location: 'Kazipet',
     isActive: false,
     isVerified: true,
+    works: Array.from({ length: 7 }, (_, index) => ({ _id: `inactive-work-${index}` })),
+  },
+  {
+    _id: 'incomplete-catalog',
+    userId: { name: 'Incomplete Provider' },
+    serviceCategory: 'Electrician',
+    location: 'Hyderabad',
+    isActive: true,
+    isVerified: true,
+    works: Array.from({ length: 6 }, (_, index) => ({ _id: `incomplete-work-${index}` })),
   },
 ];
 
@@ -42,20 +54,32 @@ test('public provider filtering only returns verified active records matching fi
     location: 'hanamkonda',
   }).map(({ _id }) => _id), ['verified-1']);
   assert.deepEqual(filterPublicProviders(providers, { search: 'pending' }), []);
-  assert.deepEqual(getPublicProviderCategories(providers), ['Cleaner', 'Plumber']);
-  assert.deepEqual(getPublicProviderLocations(providers), ['Hanamkonda', 'Kazipet', 'Warangal']);
+  assert.deepEqual(filterPublicProviders(providers).map(({ _id }) => _id), ['verified-1']);
+  assert.deepEqual(getPublicProviderCategories(providers), ['Plumber']);
+  assert.deepEqual(getPublicProviderLocations(providers), ['Hanamkonda', 'Warangal']);
 });
 
-test('approved active legacy provider records remain visible', () => {
+test('approved active legacy providers remain visible only with complete work catalogs', () => {
   const legacyProviders = Array.from({ length: 25 }, (_, index) => ({
     _id: `legacy-${index + 1}`,
     userId: { name: `Legacy Provider ${index + 1}`, phone: `900000000${index}` },
     serviceCategory: 'Plumber',
     location: 'Warangal',
+    works: Array.from({ length: 7 }, (_, workIndex) => ({ _id: `legacy-${index + 1}-work-${workIndex + 1}` })),
     isActive: true,
     approvalStatus: 'Approved',
     registrationSource: 'Legacy user registration',
   }));
+  legacyProviders.push({
+    _id: 'legacy-incomplete',
+    userId: { name: 'Incomplete Legacy Provider' },
+    serviceCategory: 'Plumber',
+    location: 'Warangal',
+    works: Array.from({ length: 6 }, (_, index) => ({ _id: `incomplete-work-${index + 1}` })),
+    isActive: true,
+    approvalStatus: 'Approved',
+    registrationSource: 'Legacy user registration',
+  });
 
   assert.equal(filterPublicProviders(legacyProviders).length, 25);
 });

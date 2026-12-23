@@ -15,8 +15,8 @@ import AdminCategoryLandings from '../components/AdminCategoryLandings';
 import AdminMemberships from '../components/AdminMemberships';
 import AdminComplaints from '../components/AdminComplaints';
 
-const EMPTY_FORM = { name: '', category: '', description: '', basePrice: '', originalPrice: '', discountPercent: 0, priceType: 'Starting', inspectionCharge: 0, durationMinutes: 60, image: '', estimatedTime: '' };
-const CATEGORIES = ['Haircut', 'Women Haircut', 'Plumber', 'Electrician', 'Electrical Services', 'Water Tank Cleaning', 'House Cleaning', 'Painting Service', 'Electronics Repair Service', 'Home Construction', 'Reels / Event Video Shoot', 'Chef', 'Security', 'Water Can', 'Tent Service', 'Goat Cutter', 'Chicken Cutter', 'Yoga & Diet Teacher', 'Nurse', 'Physiotherapy', 'Food Diet Teacher', 'Caretaker', 'Other'];
+const EMPTY_FORM = { name: '', category: '', description: '', basePrice: '', originalPrice: '', discountPercent: 0, priceType: 'Starting', inspectionCharge: 0, durationMinutes: 60, image: '', estimatedTime: '', isActive: true };
+const CATEGORIES = ['Haircut', 'Women Haircut', "Women's Haircut", 'Plumber', 'Electrician', 'Electrical Services', 'Water Tank Cleaning', 'House Cleaning', 'Painting Service', 'Electronics Repair Service', 'Home Construction', 'Reels / Event Video Shoot', 'Chef', 'Security', 'Water Can', 'Tent Service', 'Goat Cutter', 'Mutton Cutter', 'Chicken Cutter', 'Yoga & Diet Teacher', 'Nurse', 'Physiotherapy', 'Food Diet Teacher', 'Caretaker', 'Other'];
 
 export default function AdminDashboard() {
   const logout = useAuthStore((state) => state.logout);

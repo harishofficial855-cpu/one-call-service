@@ -1,20 +1,10 @@
 import mongoose from 'mongoose';
-import { randomUUID } from 'node:crypto';
 import Provider, { PROVIDER_SERVICE_CATEGORIES } from '../models/Provider.js';
 import Service from '../models/Service.js';
 import Booking from '../models/Booking.js';
 import User from '../models/User.js';
 import { getProviderReviewStats } from '../services/reviewStats.js';
 import { createNotifications } from '../services/notifications.js';
-import {
-  CashfreeApiError,
-  CashfreeConfigurationError,
-  PROVIDER_REGISTRATION_FEE,
-  createEasySplitVendor,
-  getEasySplitVendor,
-} from '../services/cashfree.js';
-import { createProviderRegistrationPayment } from '../services/providerRegistrationPayment.js';
-import { isProviderRegistrationPaymentSatisfied } from '../services/providerPaymentEligibility.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
 import { mapLegacyProvider } from '../services/legacyProviderMapper.js';
@@ -75,43 +65,21 @@ export const createProviderProfile = asyncHandler(async (req, res) => {
     location,
     serviceLocations: serviceLocations || [location],
     availability,
-    registrationPaymentStatus: 'Pending',
   });
-  let registration;
-  let paymentLink;
-  try {
-    await provider.save();
-    ({ registration, paymentLink } = await createProviderRegistrationPayment({
-      userId: user._id,
-      providerId: provider._id,
-      customer: user,
-    }));
-  } catch (error) {
-    await Provider.deleteOne({ _id: provider._id });
-    if (error instanceof CashfreeConfigurationError || error instanceof CashfreeApiError) {
-      return res.status(error.statusCode).json({ success: false, message: error.message });
-    }
-    throw error;
-  }
+  await provider.save();
 
   const admins = await User.find({ role: 'admin', isActive: true }).select('_id');
   await createNotifications(admins.map(({ _id }) => ({
     userId: _id,
     type: 'Provider Registration',
     title: 'New provider registration',
-    message: `${user.name} registered for ${serviceCategory}; payment is pending verification.`,
+    message: `${user.name} submitted a ${serviceCategory} provider application for review.`,
   })));
 
   return res.status(201).json({
     success: true,
-    message: 'Continue to Cashfree to pay the ₹1,000 provider registration fee. Admin approval follows payment verification.',
+    message: 'Provider application submitted for admin review.',
     provider,
-    payment: {
-      amount: PROVIDER_REGISTRATION_FEE,
-      currency: 'INR',
-      status: registration.paymentStatus,
-      paymentUrl: paymentLink.paymentUrl,
-    },
   });
 });
 
@@ -235,12 +203,6 @@ export const updateProviderProfile = asyncHandler(async (req, res) => {
       message: 'Provider profile not found',
     });
   }
-  if (providerBeforeUpdate.cashfreeVendorId && (bankDetails !== undefined || documents !== undefined)) {
-    return res.status(409).json({
-      success: false,
-      message: 'Cashfree payout details are locked after vendor onboarding. Contact support to update them.',
-    });
-  }
   if (bankDetails !== undefined && (!bankDetails || typeof bankDetails !== 'object' || Array.isArray(bankDetails))) {
     return res.status(400).json({ success: false, message: 'Bank or UPI details must be an object.' });
   }
@@ -287,145 +249,6 @@ export const updateProviderProfile = asyncHandler(async (req, res) => {
   });
 });
 
-export const onboardCashfreeVendor = asyncHandler(async (req, res) => {
-  if (process.env.CASHFREE_EASY_SPLIT_ENABLED !== 'true') {
-    return res.status(503).json({
-      success: false,
-      message: 'Cashfree Easy Split is disabled until merchant account access is configured.',
-    });
-  }
-
-  const provider = await Provider.findOne({ userId: req.user.id }).select('+cashfreeVendorIdempotencyKey');
-  if (!provider) return res.status(404).json({ success: false, message: 'Provider profile not found.' });
-  const user = await User.findById(req.user.id).select('name email phone approvalStatus isActive');
-  if (!user || !user.isActive || user.approvalStatus !== 'Approved' ||
-      !provider.isActive || !provider.isVerified || !isProviderRegistrationPaymentSatisfied(provider)) {
-    return res.status(403).json({ success: false, message: 'Only active, approved providers can be onboarded for settlement.' });
-  }
-
-  const pan = provider.documents?.pan?.trim().toUpperCase();
-  const hasAddressProof = /^\d{12}$/.test(provider.documents?.aadhar || '') ||
-    Boolean(provider.documents?.license?.trim()) ||
-    Boolean(provider.documents?.passport?.trim()) ||
-    Boolean(provider.documents?.voterId?.trim());
-  const accountNumber = provider.bankDetails?.accountNumber?.trim();
-  const ifsc = provider.bankDetails?.ifsc?.trim().toUpperCase();
-  const upiVpa = provider.bankDetails?.upiVpa?.trim();
-  const hasBank = Boolean(accountNumber || ifsc || provider.bankDetails?.accountHolderName);
-  const hasUpi = Boolean(upiVpa);
-
-  if (!pan || !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan) || !hasAddressProof) {
-    return res.status(400).json({
-      success: false,
-      message: 'Cashfree requires a valid PAN and one address proof (Aadhaar, driving licence, passport, or voter ID).',
-    });
-  }
-  if (hasBank === hasUpi ||
-      (hasBank && (!/^\d{9,18}$/.test(accountNumber || '') ||
-        !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc || '') ||
-        !provider.bankDetails?.accountHolderName?.trim())) ||
-      (hasUpi && !/^[A-Za-z0-9._-]+@[A-Za-z0-9.-]+$/.test(upiVpa))) {
-    return res.status(400).json({
-      success: false,
-      message: 'Provide either a complete bank account (name, account number, IFSC) or a valid UPI VPA.',
-    });
-  }
-
-  const vendorId = provider.cashfreeVendorId || `ocs_vendor_${provider._id}`;
-  let idempotencyKey = provider.cashfreeVendorIdempotencyKey;
-  if (!idempotencyKey) {
-    idempotencyKey = randomUUID();
-    const claimed = await Provider.findOneAndUpdate(
-      { _id: provider._id, cashfreeVendorId: { $in: ['', null] } },
-      {
-        $set: {
-          cashfreeVendorId: vendorId,
-          cashfreeVendorIdempotencyKey: idempotencyKey,
-          cashfreeVendorStatus: 'Pending',
-        },
-      },
-      { returnDocument: 'after' }
-    ).select('+cashfreeVendorIdempotencyKey');
-    if (!claimed) {
-      const latest = await Provider.findById(provider._id).select('+cashfreeVendorIdempotencyKey');
-      if (!latest?.cashfreeVendorIdempotencyKey) {
-        return res.status(409).json({ success: false, message: 'Vendor onboarding is already being prepared. Try again shortly.' });
-      }
-      idempotencyKey = latest.cashfreeVendorIdempotencyKey;
-    }
-  } else if (!provider.cashfreeVendorId) {
-    await Provider.updateOne(
-      { _id: provider._id, cashfreeVendorId: { $in: ['', null] } },
-      { $set: { cashfreeVendorId: vendorId, cashfreeVendorStatus: 'Pending' } }
-    );
-  }
-
-  const kycDetails = {
-    account_type: 'INDIVIDUAL',
-    pan,
-    ...( /^\d{12}$/.test(provider.documents?.aadhar || '')
-      ? { uidai: Number(provider.documents.aadhar) }
-      : {}),
-    ...(provider.documents?.passport ? { passport_number: provider.documents.passport.trim() } : {}),
-    ...(provider.documents?.license ? { driving_license: provider.documents.license.trim() } : {}),
-    ...(provider.documents?.voterId ? { voter_id: provider.documents.voterId.trim() } : {}),
-  };
-  const result = await createEasySplitVendor({
-    vendorId,
-    name: user.name,
-    email: user.email,
-    phone: user.phone,
-    bank: hasBank ? {
-      account_number: accountNumber,
-      account_holder: provider.bankDetails.accountHolderName.trim(),
-      ifsc,
-    } : undefined,
-    upi: hasUpi ? { vpa: upiVpa, account_holder: provider.bankDetails.accountHolderName?.trim() || user.name } : undefined,
-    kycDetails,
-    idempotencyKey,
-  });
-  const cashfreeVendorStatus = result.status === 'ACTIVE'
-    ? 'Active'
-    : result.status === 'BLOCKED'
-      ? 'Blocked'
-      : result.status === 'REJECTED'
-        ? 'Rejected'
-        : 'Pending';
-  await Provider.updateOne(
-    { _id: provider._id, cashfreeVendorId: vendorId },
-    { $set: { cashfreeVendorStatus, cashfreeVendorUpdatedAt: new Date() } }
-  );
-
-  return res.status(200).json({
-    success: true,
-    vendorId,
-    status: cashfreeVendorStatus,
-    message: cashfreeVendorStatus === 'Active'
-      ? 'Cashfree vendor account is active for settlements.'
-      : `Cashfree vendor onboarding status: ${cashfreeVendorStatus}.`,
-  });
-});
-
-export const refreshCashfreeVendorStatus = asyncHandler(async (req, res) => {
-  const provider = await Provider.findOne({ userId: req.user.id }).select('cashfreeVendorId');
-  if (!provider?.cashfreeVendorId) {
-    return res.status(404).json({ success: false, message: 'Cashfree vendor is not registered.' });
-  }
-  const vendor = await getEasySplitVendor(provider.cashfreeVendorId);
-  const status = vendor.status === 'ACTIVE'
-    ? 'Active'
-    : vendor.status === 'BLOCKED'
-      ? 'Blocked'
-      : vendor.status === 'REJECTED'
-        ? 'Rejected'
-        : 'Pending';
-  await Provider.updateOne(
-    { _id: provider._id },
-    { $set: { cashfreeVendorStatus: status, cashfreeVendorUpdatedAt: new Date() } }
-  );
-  return res.status(200).json({ success: true, vendorId: provider.cashfreeVendorId, status });
-});
-
 export const getProviderBookings = asyncHandler(async (req, res) => {
   const { status } = req.query;
 
@@ -438,7 +261,7 @@ export const getProviderBookings = asyncHandler(async (req, res) => {
     });
   }
 
-  if (!provider.isActive || !provider.isVerified || !isProviderRegistrationPaymentSatisfied(provider)) {
+  if (!provider.isActive || !provider.isVerified) {
     return res.status(403).json({ success: false, message: 'Provider account is not approved for booking requests.' });
   }
 
@@ -508,7 +331,7 @@ export const acceptBooking = asyncHandler(async (req, res) => {
     });
   }
 
-  if (!provider.isActive || !provider.isVerified || !isProviderRegistrationPaymentSatisfied(provider)) {
+  if (!provider.isActive || !provider.isVerified) {
     return res.status(403).json({ success: false, message: 'Provider account is not approved to accept bookings.' });
   }
 
@@ -609,7 +432,7 @@ export const rejectBooking = asyncHandler(async (req, res) => {
 
   const provider = await Provider.findOne({ userId: req.user.id });
   if (!provider) return res.status(404).json({ success: false, message: 'Provider profile not found.' });
-  if (!provider.isActive || !provider.isVerified || !isProviderRegistrationPaymentSatisfied(provider)) {
+  if (!provider.isActive || !provider.isVerified) {
     return res.status(403).json({ success: false, message: 'Provider account is not approved to manage bookings.' });
   }
 
@@ -686,7 +509,7 @@ export const updateProviderBookingStatus = asyncHandler(async (req, res) => {
 
   const provider = await Provider.findOne({ userId: req.user.id });
   if (!provider) return res.status(404).json({ success: false, message: 'Provider profile not found.' });
-  if (!provider.isActive || !provider.isVerified || !isProviderRegistrationPaymentSatisfied(provider)) {
+  if (!provider.isActive || !provider.isVerified) {
     return res.status(403).json({ success: false, message: 'Provider account is not approved to update bookings.' });
   }
 
@@ -992,9 +815,69 @@ export const getAllProviders = asyncHandler(async (req, res) => {
   const publishedServices = publishedServiceIds.length
     ? await Service.find(publicServiceFilter({
       _id: { $in: publishedServiceIds },
-    })).select('category description experience serviceLocation address availableTime providerName phone createdBy').lean()
+    })).select('name category description basePrice image estimatedTime serviceLocation availableTime address experience providerName phone createdBy').lean()
     : [];
   const publishedServiceById = new Map(publishedServices.map((service) => [service._id.toString(), service]));
+  const providerUserIds = [
+    ...new Set([
+      ...profiles.map((provider) => provider.userId?._id?.toString() || provider.userId?.toString()),
+    ].filter(Boolean)),
+  ];
+  const bookableProviderUserIds = new Set(providerUserIds);
+  const works = providerUserIds.length
+    ? await Service.find(publicServiceFilter({
+      createdBy: { $in: providerUserIds },
+      basePrice: { $gt: 0 },
+    }))
+      .select('name category description basePrice image estimatedTime serviceLocation availableTime createdBy')
+      .sort({ createdAt: 1 })
+      .lean()
+    : [];
+  const worksByUser = new Map();
+  works.forEach((work) => {
+    const ownerId = work.createdBy?.toString();
+    if (!ownerId) return;
+    const ownerWorks = worksByUser.get(ownerId) || [];
+    ownerWorks.push({
+      _id: work._id,
+      name: work.name,
+      category: work.category,
+      description: work.description,
+      basePrice: work.basePrice,
+      image: work.image,
+      estimatedTime: work.estimatedTime,
+      serviceLocation: work.serviceLocation,
+      availableTime: work.availableTime,
+    });
+    worksByUser.set(ownerId, ownerWorks);
+  });
+  verifications.forEach((verification) => {
+    const ownerId = verification.providerUserId.toString();
+    if (!bookableProviderUserIds.has(ownerId)) return;
+    const ownerWorks = worksByUser.get(ownerId) || [];
+    verification.selectedServiceIds.forEach((serviceId) => {
+      const service = publishedServiceById.get(serviceId.toString());
+      if (
+        !service ||
+        !service.name ||
+        Number(service.basePrice) <= 0 ||
+        (service.createdBy && service.createdBy.toString() !== ownerId) ||
+        ownerWorks.some((work) => work._id.toString() === service._id.toString())
+      ) return;
+      ownerWorks.push({
+        _id: service._id,
+        name: service.name,
+        category: service.category,
+        description: service.description,
+        basePrice: service.basePrice,
+        image: service.image,
+        estimatedTime: service.estimatedTime,
+        serviceLocation: service.serviceLocation,
+        availableTime: service.availableTime,
+      });
+    });
+    worksByUser.set(ownerId, ownerWorks);
+  });
 
   const profileUserIds = new Set();
   const reviewedProfiles = profiles
@@ -1026,6 +909,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       location: provider.location,
       serviceLocations: provider.serviceLocations,
       availability: provider.availability,
+      works: worksByUser.get(provider.userId?._id?.toString()) || [],
       isActive: provider.isActive,
       isVerified: provider.isVerified,
       registrationSource: 'Provider profile',
@@ -1051,6 +935,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       const mapped = mapLegacyProvider(user, primary ? [primary] : []);
       return {
         ...mapped,
+        works: worksByUser.get(user._id.toString()) || [],
         isVerified: false,
         manualVerificationStatus: verification ? 'approved' : 'unverified',
         publishedServiceIds: selected.map((service) => service._id),

@@ -49,9 +49,6 @@ const subscriptionSchema = new mongoose.Schema(
     maxDiscount: { type: Number, min: 0, default: null },
     maxDiscountUses: { type: Number, min: 0, default: 0 },
     discountUsesUsed: { type: Number, min: 0, default: 0 },
-    cashfreeOrderId: { type: String, unique: true, sparse: true },
-    cashfreeIdempotencyKey: { type: String, select: false },
-    paymentSessionId: { type: String, select: false },
     startDate: {
       type: Date,
       default: Date.now,

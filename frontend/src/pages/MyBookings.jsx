@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { CalendarDays, Clock3, ClipboardList, MapPin, Star } from 'lucide-react';
 import api from '../services/api';
 import { connectRealtime } from '../services/realtime';
-import { openCashfreeCheckout } from '../services/cashfreeCheckout';
 
 const STATUSES = ['Pending', 'Accepted', 'Confirmed', 'Provider Assigned', 'On The Way', 'Service Started', 'Completed', 'Cancelled', 'Rejected'];
 
@@ -18,7 +17,6 @@ export default function MyBookings() {
   const [reviewError, setReviewError] = useState('');
   const [reviewBusyId, setReviewBusyId] = useState('');
   const [quoteBusyId, setQuoteBusyId] = useState('');
-  const [paymentBusyId, setPaymentBusyId] = useState('');
   const [actionError, setActionError] = useState('');
 
   const respondToQuote = async (booking, quotation, decision) => {
@@ -31,20 +29,6 @@ export default function MyBookings() {
       setActionError(requestError.response?.data?.message || 'Your quotation response could not be saved.');
     } finally {
       setQuoteBusyId('');
-    }
-  };
-
-  const payOnline = async (booking) => {
-    setPaymentBusyId(booking._id);
-    setActionError('');
-    try {
-      const { data } = await api.post('/payments', { bookingId: booking._id, paymentMethod: 'Online Payment' });
-      const result = await openCashfreeCheckout(data.paymentSessionId, data.cashfreeEnvironment);
-      if (result?.error) throw new Error(result.error.message || 'Cashfree checkout could not be started.');
-    } catch (requestError) {
-      setActionError(requestError.response?.data?.message || requestError.message || 'Online payment could not be started.');
-    } finally {
-      setPaymentBusyId('');
     }
   };
 
@@ -188,13 +172,6 @@ export default function MyBookings() {
                     ))}
                   </div>
                 )}
-                {booking.paymentStatus !== 'Paid' &&
-                  ['Accepted', 'Confirmed', 'Provider Assigned'].includes(booking.status) &&
-                  !booking.quotationHistory?.some((quotation) => quotation.status === 'Pending') && (
-                    <button type="button" disabled={paymentBusyId === booking._id} onClick={() => payOnline(booking)} className="mt-4 rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
-                      {paymentBusyId === booking._id ? 'Opening checkout...' : `Pay securely online · ₹${booking.approvedQuotationAmount ?? booking.finalAmount}`}
-                    </button>
-                  )}
                 {booking.status === 'Completed' && (booking.rating ? (
                   <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-emerald-800">
                     <Star className="h-4 w-4 fill-amber-400 text-amber-400" /> Your verified service review: {booking.rating}/5

@@ -175,7 +175,7 @@ export default function Booking() {
         <div className="mb-7">
           <p className="text-sm font-bold uppercase tracking-[0.16em] text-blue-700">Booking request</p>
           <h1 className="mt-2 text-3xl font-extrabold text-slate-900 sm:text-4xl">Book a real service</h1>
-          <p className="mt-2 text-slate-600">Choose from active listings and submit your details to create a booking.</p>
+          <p className="mt-2 text-slate-600">Choose a specific provider work at its fixed price and submit a request to that provider.</p>
         </div>
 
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -212,8 +212,8 @@ export default function Booking() {
             <form onSubmit={handleSubmit}>
               {step === 1 && (
                 <div>
-                  <h2 className="text-xl font-extrabold text-slate-900">Select an available service</h2>
-                  <p className="mb-5 mt-1 text-sm text-slate-500">Listings and prices are loaded from One Call Service.</p>
+                  <h2 className="text-xl font-extrabold text-slate-900">Select a work</h2>
+                  <p className="mb-5 mt-1 text-sm text-slate-500">Provider-specific prices and availability are loaded from One Call Service.</p>
                   {servicesError ? (
                     <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{servicesError}</div>
                   ) : (
@@ -231,7 +231,7 @@ export default function Booking() {
                         <option value="">{servicesLoading ? 'Loading available services…' : 'Choose a service'}</option>
                         {services.map((service) => (
                           <option key={service._id} value={service._id}>
-                            {service.name} — ₹{service.basePrice}
+                            {service.name} · {service.providerName || 'Provider'} — ₹{service.basePrice}
                           </option>
                         ))}
                       </select>
@@ -246,7 +246,7 @@ export default function Booking() {
                       <p className="mt-1 text-sm text-slate-600">{selectedService.category}</p>
                       {selectedService.providerName && <p className="mt-2 text-sm text-slate-600">Provider: {selectedService.providerName}</p>}
                       {selectedService.serviceLocation && <p className="mt-1 text-sm text-slate-600">Location: {selectedService.serviceLocation}</p>}
-                      <p className="mt-3 font-extrabold text-blue-800">Starting price: ₹{selectedService.basePrice}</p>
+                      <p className="mt-3 font-extrabold text-blue-800">Fixed price: ₹{Number(selectedService.basePrice).toLocaleString('en-IN')}</p>
                     </div>
                   )}
                   <button type="button" onClick={advanceStep} disabled={!selectedService || servicesLoading || Boolean(servicesError)} className="btn-primary mt-6 inline-flex items-center gap-2 disabled:cursor-not-allowed disabled:opacity-50">
@@ -362,14 +362,16 @@ export default function Booking() {
                 </div>
                 <p className="mt-4 font-bold text-slate-900">{selectedService.name}</p>
                 <p className="mt-1 text-sm text-slate-500">{selectedService.category}</p>
+                {selectedService.providerName && <p className="mt-2 text-sm text-slate-600">Provider: {selectedService.providerName}</p>}
+                {selectedService.serviceLocation && <p className="mt-1 text-sm text-slate-600">Location: {selectedService.serviceLocation}</p>}
                 <div className="mt-4 space-y-3 border-t border-slate-100 pt-4 text-sm">
-                  <div className="flex justify-between gap-3"><span className="text-slate-500">Starting price</span><span className="font-bold text-slate-900">₹{selectedService.basePrice}</span></div>
-                  {selectedService.originalPrice && <div className="flex justify-between gap-3"><span className="text-slate-500">Original price</span><span className="text-slate-500 line-through">₹{selectedService.originalPrice}</span></div>}
-                  {selectedService.priceType === 'Inspection' && <p className="text-xs text-amber-700">Final price depends on on-site inspection. Inspection charge: ₹{selectedService.inspectionCharge || 0}.</p>}
+                  <div className="flex justify-between gap-3"><span className="text-slate-500">{selectedService.priceType === 'Fixed' ? 'Fixed price' : 'Starting price'}</span><span className="font-bold text-slate-900">₹{Number(selectedService.basePrice).toLocaleString('en-IN')}</span></div>
+                  {selectedService.originalPrice && <div className="flex justify-between gap-3"><span className="text-slate-500">Original price</span><span className="text-slate-500 line-through">₹{Number(selectedService.originalPrice).toLocaleString('en-IN')}</span></div>}
+                  {selectedService.priceType === 'Inspection' && <p className="text-xs text-amber-700">Final price depends on on-site inspection. Inspection charge: ₹{Number(selectedService.inspectionCharge || 0).toLocaleString('en-IN')}.</p>}
                   {formData.date && <div className="flex justify-between gap-3"><span className="text-slate-500">Preferred date</span><span className="font-medium text-slate-800">{formData.date}</span></div>}
                   {formData.timeSlot && <div className="flex justify-between gap-3"><span className="text-slate-500">Preferred time</span><span className="font-medium text-slate-800">{formData.timeSlot}</span></div>}
                 </div>
-                <p className="mt-4 text-xs leading-5 text-slate-500">The displayed price comes from the service listing. Final booking details are confirmed by the backend.</p>
+                <p className="mt-4 text-xs leading-5 text-slate-500">The backend checks this work’s saved price and sends the request only to its provider.</p>
               </>
             ) : (
               <div className="mt-4 rounded-2xl bg-slate-50 px-4 py-8 text-center">

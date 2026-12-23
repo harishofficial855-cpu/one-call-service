@@ -1,10 +1,8 @@
 import mongoose from 'mongoose';
-import { randomUUID } from 'node:crypto';
 import MembershipPlan from '../models/MembershipPlan.js';
 import Subscription from '../models/Subscription.js';
 import User from '../models/User.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
-import { createCashfreeOrder } from '../services/cashfree.js';
 import { createNotifications } from '../services/notifications.js';
 
 const validatePlan = (body) => {
@@ -81,27 +79,17 @@ export const purchaseMembership = asyncHandler(async (req, res) => {
   }
   const plan = await MembershipPlan.findOne({ _id: planId, isActive: true });
   if (!plan) return res.status(404).json({ success: false, message: 'Active membership plan not found.' });
-  const pendingSubscription = await Subscription.findOne({
-    userId: req.user.id,
-    planId,
-    status: 'Pending',
-    paymentStatus: 'Pending',
-  }).select('+cashfreeIdempotencyKey +paymentSessionId');
-  if (pendingSubscription?.paymentSessionId) {
-    return res.status(200).json({
-      success: true,
-      subscriptionId: pendingSubscription._id,
-      paymentSessionId: pendingSubscription.paymentSessionId,
-      amount: pendingSubscription.price,
-      currency: 'INR',
-      status: pendingSubscription.paymentStatus,
-      cashfreeEnvironment: process.env.CASHFREE_ENVIRONMENT === 'production' ? 'production' : 'sandbox',
+  if (plan.price > 0) {
+    return res.status(503).json({
+      success: false,
+      message: 'Paid membership checkout is currently unavailable. Free plans can still be activated.',
     });
   }
 
-  const user = await User.findById(req.user.id).select('name email phone');
+  const user = await User.findById(req.user.id).select('phone');
   if (!user?.phone) return res.status(400).json({ success: false, message: 'A verified phone number is required to purchase membership.' });
-  const subscription = pendingSubscription || await Subscription.create({
+  const startDate = new Date();
+  const subscription = await Subscription.create({
     userId: req.user.id,
     planId: plan._id,
     planName: plan.name,
@@ -111,44 +99,21 @@ export const purchaseMembership = asyncHandler(async (req, res) => {
     discountPercent: plan.discountPercent,
     maxDiscount: plan.maxDiscount,
     maxDiscountUses: plan.maxDiscountUses,
-    isActive: false,
-    status: plan.price === 0 ? 'Active' : 'Pending',
-    paymentStatus: plan.price === 0 ? 'Paid' : 'Pending',
-    startDate: plan.price === 0 ? new Date() : null,
-    endDate: plan.price === 0 ? new Date(Date.now() + plan.durationDays * 86400000) : null,
-    cashfreeIdempotencyKey: plan.price === 0 ? undefined : randomUUID(),
+    isActive: true,
+    status: 'Active',
+    paymentStatus: 'Paid',
+    startDate,
+    endDate: new Date(startDate.getTime() + plan.durationDays * 86400000),
   });
-  if (plan.price === 0) {
-    subscription.isActive = true;
-    await subscription.save();
-    return res.status(201).json({ success: true, subscription });
-  }
-
-  const orderId = `ocs-member-${subscription._id}`;
-  const order = await createCashfreeOrder({
-    orderId,
-    amount: subscription.price,
-    customerId: req.user.id,
-    customerName: user.name,
-    customerPhone: user.phone,
-    customerEmail: user.email,
-    note: `Membership ${subscription.planName}`,
-    tags: { subscription_id: String(subscription._id) },
-    idempotencyKey: subscription.cashfreeIdempotencyKey,
-    returnUrl: process.env.CASHFREE_MEMBERSHIP_RETURN_URL || process.env.CASHFREE_SERVICE_RETURN_URL,
-  });
-  subscription.cashfreeOrderId = order.orderId;
-  subscription.transactionId = order.cfOrderId;
-  subscription.paymentSessionId = order.paymentSessionId;
-  await subscription.save();
+  await createNotifications([{
+    userId: req.user.id,
+    type: 'Membership Activated',
+    title: 'Membership activated',
+    message: `${subscription.planName} membership is active until ${subscription.endDate.toISOString().slice(0, 10)}.`,
+  }]);
   return res.status(201).json({
     success: true,
-    subscriptionId: subscription._id,
-    paymentSessionId: order.paymentSessionId,
-    amount: subscription.price,
-    currency: 'INR',
-    status: 'Pending',
-    cashfreeEnvironment: process.env.CASHFREE_ENVIRONMENT === 'production' ? 'production' : 'sandbox',
+    subscription,
   });
 });
 
@@ -156,12 +121,3 @@ export const getMyMembership = asyncHandler(async (req, res) => {
   const subscriptions = await Subscription.find({ userId: req.user.id }).sort({ createdAt: -1 }).lean();
   return res.status(200).json({ success: true, subscriptions });
 });
-
-export const notifyMembershipPaid = async (subscription) => {
-  await createNotifications([{
-    userId: subscription.userId,
-    type: 'Payment Successful',
-    title: 'Membership activated',
-    message: `${subscription.planName} membership is active until ${subscription.endDate.toISOString().slice(0, 10)}.`,
-  }]);
-};

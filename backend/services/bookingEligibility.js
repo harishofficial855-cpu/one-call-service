@@ -1,5 +1,4 @@
 import Provider from '../models/Provider.js';
-import { PROVIDER_REGISTRATION_PAYMENT_ELIGIBLE_STATUSES } from './providerPaymentEligibility.js';
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -13,15 +12,9 @@ export const findEligibleProviders = (serviceCategory, location) => {
     serviceCategory,
     isActive: true,
     isVerified: true,
-    $and: [
-      { $or: [
-        { registrationPaymentStatus: { $in: PROVIDER_REGISTRATION_PAYMENT_ELIGIBLE_STATUSES } },
-        { registrationPaymentStatus: { $exists: false } },
-      ] },
-      { $or: [
-        { serviceLocations: { $in: coverage } },
-        { location: { $in: coverage } },
-      ] },
+    $or: [
+      { serviceLocations: { $in: coverage } },
+      { location: { $in: coverage } },
     ],
   }).select('_id userId');
 };

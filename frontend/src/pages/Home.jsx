@@ -15,6 +15,7 @@ import PromoVideoBanner from '../components/PromoVideoBanner';
 import CustomerVideoReviews from '../components/CustomerVideoReviews';
 import { API_URL } from '../services/apiConfig';
 import { fetchServices } from '../services/serviceApi';
+import PublicProviderDirectory from '../components/PublicProviderDirectory';
 import { categorySlug, fetchPublishedCategoryPages } from '../services/categoryLandingApi';
 
 const CATEGORY_ICONS = [
@@ -197,7 +198,7 @@ export default function Home() {
     let active = true;
     fetchServices()
       .then((services) => {
-        if (active) setServices(services);
+        if (active) setServices(services.filter((service) => !service.createdBy));
       })
       .catch(() => {
         if (active) setLoadError('We could not load services right now. Please try again shortly.');
@@ -375,6 +376,8 @@ export default function Home() {
           </div>
         </section>
       )}
+
+      <PublicProviderDirectory />
 
       <section className="bg-white py-14 sm:py-20">
         <div className="container-custom">

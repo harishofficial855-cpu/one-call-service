@@ -114,38 +114,9 @@ export default function ProviderDashboard() {
       };
       const { data } = await api.put('/providers', { bankDetails, documents });
       setProvider(data.provider);
-      setPayoutMessage('Payout and identity details saved securely.');
+      setPayoutMessage('Provider account details saved securely.');
     } catch (requestError) {
       setPayoutError(requestError.response?.data?.message || 'Payout details could not be saved.');
-    } finally {
-      setPayoutBusy(false);
-    }
-  };
-
-  const onboardCashfree = async () => {
-    setPayoutBusy(true);
-    setPayoutError('');
-    setPayoutMessage('');
-    try {
-      const { data } = await api.post('/providers/cashfree/vendor');
-      setProvider((current) => ({ ...current, cashfreeVendorId: data.vendorId, cashfreeVendorStatus: data.status }));
-      setPayoutMessage(data.message);
-    } catch (requestError) {
-      setPayoutError(requestError.response?.data?.message || 'Cashfree vendor onboarding could not be submitted.');
-    } finally {
-      setPayoutBusy(false);
-    }
-  };
-
-  const refreshCashfreeVendor = async () => {
-    setPayoutBusy(true);
-    setPayoutError('');
-    try {
-      const { data } = await api.get('/providers/cashfree/vendor');
-      setProvider((current) => ({ ...current, cashfreeVendorId: data.vendorId, cashfreeVendorStatus: data.status }));
-      setPayoutMessage(`Cashfree vendor status: ${data.status}.`);
-    } catch (requestError) {
-      setPayoutError(requestError.response?.data?.message || 'Cashfree vendor status could not be refreshed.');
     } finally {
       setPayoutBusy(false);
     }
@@ -518,20 +489,11 @@ export default function ProviderDashboard() {
       <section className="mb-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
           <div>
-            <h2 className="text-xl font-extrabold text-slate-900">Cashfree vendor onboarding</h2>
-            <p className="mt-1 text-sm text-slate-500">Payout details are sent to Cashfree only after you submit vendor onboarding.</p>
+            <h2 className="text-xl font-extrabold text-slate-900">Payout and tax details</h2>
+            <p className="mt-1 text-sm text-slate-500">These details are stored with your provider profile and are not submitted to a payment gateway.</p>
           </div>
-          <span className="w-fit rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">
-            Status: {provider?.cashfreeVendorStatus || 'Not configured'}
-          </span>
         </div>
-        {provider?.cashfreeVendorId ? (
-          <button type="button" disabled={payoutBusy} onClick={refreshCashfreeVendor} className="mt-4 rounded-lg border border-blue-200 px-4 py-2 text-sm font-bold text-blue-800 disabled:opacity-50">
-            {payoutBusy ? 'Checking...' : 'Refresh Cashfree status'}
-          </button>
-        ) : (
-          <>
-            <form onSubmit={savePayoutDetails} className="mt-5 space-y-4">
+        <form onSubmit={savePayoutDetails} className="mt-5 space-y-4">
               <label className="block text-sm font-semibold text-slate-700">Payout method
                 <select value={payoutForm.payoutType} onChange={(event) => setPayoutForm((current) => ({ ...current, payoutType: event.target.value }))} className="input-field mt-1">
                   <option value="bank">Bank account</option>
@@ -568,18 +530,10 @@ export default function ProviderDashboard() {
                   </label>
                 ))}
               </div>
-              <div className="flex flex-wrap gap-2">
-                <button type="submit" disabled={payoutBusy} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50">
-                  {payoutBusy ? 'Saving...' : 'Save payout details'}
-                </button>
-                <button type="button" disabled={payoutBusy || !provider?.isVerified} onClick={onboardCashfree} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
-                  {payoutBusy ? 'Submitting...' : 'Submit Cashfree onboarding'}
-                </button>
-              </div>
-            </form>
-            {!provider?.isVerified && <p className="mt-3 text-xs text-amber-800">Provider approval is required before Cashfree vendor onboarding.</p>}
-          </>
-        )}
+              <button type="submit" disabled={payoutBusy} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700 disabled:opacity-50">
+                {payoutBusy ? 'Saving...' : 'Save payout details'}
+              </button>
+        </form>
         {payoutMessage && <p role="status" className="mt-3 text-sm text-emerald-700">{payoutMessage}</p>}
         {payoutError && <p role="alert" className="mt-3 text-sm text-red-700">{payoutError}</p>}
       </section>

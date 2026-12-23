@@ -26,6 +26,13 @@ import {
 import { getRegistrations, updateRegistrationStatus } from '../controllers/adminRegistrationController.js';
 import { trackingRateLimit } from '../middleware/trackingRateLimit.js';
 import { activeAdminMiddleware } from '../middleware/activeAdmin.js';
+import { getAdminProviderUpload } from '../controllers/providerUploadController.js';
+import {
+  createAdminProviderWork,
+  deleteAdminProviderWork,
+  getAdminProviderWorks,
+  updateAdminProviderWork,
+} from '../controllers/providerWorkController.js';
 import {
   listProviderVerifications,
   getProviderVerification,
@@ -76,6 +83,11 @@ router.get('/providers', authMiddleware, roleMiddleware('admin'), getAllProvider
 router.put('/providers/:id/verify', authMiddleware, roleMiddleware('admin'), verifyProvider);
 router.get('/registrations', authMiddleware, roleMiddleware('admin'), getRegistrations);
 router.patch('/registrations/:role/:id', authMiddleware, roleMiddleware('admin'), updateRegistrationStatus);
+router.get('/provider-uploads/:id', authMiddleware, roleMiddleware('admin'), activeAdminMiddleware, getAdminProviderUpload);
+router.get('/providers/:providerUserId/works', authMiddleware, roleMiddleware('admin'), getAdminProviderWorks);
+router.post('/providers/:providerUserId/works', authMiddleware, roleMiddleware('admin'), activeAdminMiddleware, createAdminProviderWork);
+router.put('/providers/:providerUserId/works/:workId', authMiddleware, roleMiddleware('admin'), activeAdminMiddleware, updateAdminProviderWork);
+router.delete('/providers/:providerUserId/works/:workId', authMiddleware, roleMiddleware('admin'), activeAdminMiddleware, deleteAdminProviderWork);
 router.put('/users/:id/activate', authMiddleware, roleMiddleware('admin'), activateUser);
 router.delete('/users/:id', authMiddleware, roleMiddleware('admin'), deleteUser);
 router.get('/provider-verifications', authMiddleware, activeAdminMiddleware, listProviderVerifications);

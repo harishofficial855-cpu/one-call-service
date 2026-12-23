@@ -4,7 +4,6 @@ import { getAllowedOrigins } from '../middleware/cors.js';
 import { getJwtSecret } from '../utils/jwt.js';
 import User from '../models/User.js';
 import Provider from '../models/Provider.js';
-import { isProviderRegistrationPaymentSatisfied } from './providerPaymentEligibility.js';
 
 let io;
 
@@ -36,10 +35,9 @@ export const initializeRealtime = (httpServer) => {
         return next(new Error('Account is not authorized for live notifications'));
       }
       if (user.role === 'provider') {
-        const provider = await Provider.findOne({ userId: account._id }).select('isActive isVerified registrationPaymentStatus');
+        const provider = await Provider.findOne({ userId: account._id }).select('isActive isVerified');
         if (
           !provider || !provider.isActive || !provider.isVerified ||
-          !isProviderRegistrationPaymentSatisfied(provider) ||
           account.approvalStatus !== 'Approved'
         ) {
           return next(new Error('Provider account is not approved for live requests'));
