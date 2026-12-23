@@ -467,3 +467,29 @@ export const updateProviderServiceStatus = asyncHandler(async (req, res) => {
     service,
   });
 });
+
+export const deleteProviderService = asyncHandler(async (req, res) => {
+  await requireProviderAccount(req.user.id);
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    throw new ServiceManagementError(400, 'Invalid service ID.');
+  }
+  const service = await Service.findOneAndUpdate(
+    { _id: req.params.id, createdBy: req.user.id, deletedAt: null },
+    {
+      $set: {
+        isActive: false,
+        isDeleted: true,
+        archivedAt: new Date(),
+        deletedAt: new Date(),
+      },
+      $inc: { __v: 1 },
+    },
+    { returnDocument: 'after', runValidators: true }
+  );
+  if (!service) throw new ServiceManagementError(404, 'Service not found for this provider.');
+  res.status(200).json({
+    success: true,
+    message: 'Service archived. Its record and image were preserved.',
+    service,
+  });
+});

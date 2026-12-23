@@ -37,6 +37,12 @@ test('service image upload routes reject non-provider and non-admin callers', as
   });
   assert.equal(deniedAdminUpload.status, 403);
 
+  const deniedAdminServiceImage = await fetch(`${baseUrl}/admin/services/507f1f77bcf86cd799439011/image`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${customerToken}` },
+  });
+  assert.equal(deniedAdminServiceImage.status, 403);
+
   const unauthenticatedDelete = await fetch(`${baseUrl}/provider/services/507f1f77bcf86cd799439011/image`, {
     method: 'DELETE',
   });

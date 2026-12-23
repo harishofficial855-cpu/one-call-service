@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import api from '../services/api';
+import ServiceImageControl from './ServiceImageControl';
 
 const endpointFor = (mode, providerUserId) => (
   mode === 'admin' ? `/admin/providers/${providerUserId}/works` : '/providers/my/works'
@@ -68,6 +69,14 @@ export default function ProviderWorksManager({ mode = 'provider', providerUserId
   };
 
   const restoreWork = (work) => updateWork(work._id, { isDeleted: false, isActive: false });
+
+  const updateSavedWork = (updatedWork) => {
+    setWorks((current) => current.map((work) => (
+      work._id === updatedWork._id
+        ? { ...work, ...updatedWork, dirty: false, isNew: false, editing: false }
+        : work
+    )));
+  };
 
   const saveChanges = async () => {
     if (!dirtyWorks.length) return;
@@ -207,6 +216,13 @@ export default function ProviderWorksManager({ mode = 'provider', providerUserId
                     </>
                   )}
                 </div>
+                {!work.isDeleted && (
+                  <div className="sm:col-span-3">
+                    {work.isNew || work.dirty
+                      ? <p className="text-xs text-slate-500">Save work details before uploading or changing its image.</p>
+                      : <ServiceImageControl service={work} mode={mode} onUpdated={updateSavedWork} />}
+                  </div>
+                )}
               </article>
             );
           })}
