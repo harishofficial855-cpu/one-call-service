@@ -36,9 +36,8 @@ serviceAdminAuditSchema.pre('findOneAndUpdate', appendOnlyError);
 serviceAdminAuditSchema.pre('replaceOne', appendOnlyError);
 serviceAdminAuditSchema.pre('deleteOne', appendOnlyError);
 serviceAdminAuditSchema.pre('deleteMany', appendOnlyError);
-serviceAdminAuditSchema.pre('save', function enforceAppendOnly(next) {
-  if (!this.isNew) return next(new mongoose.Error('Service admin audit records are append-only'));
-  return next();
+serviceAdminAuditSchema.pre('save', function enforceAppendOnly() {
+  if (!this.isNew) throw new mongoose.Error('Service admin audit records are append-only');
 });
 
 export default mongoose.model('ServiceAdminAudit', serviceAdminAuditSchema);
