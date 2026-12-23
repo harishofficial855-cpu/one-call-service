@@ -1,11 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Loader2, Pencil, Plus, X } from 'lucide-react';
+import { Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import api from '../services/api';
-import { API_URL } from '../services/apiConfig';
-
-const absoluteMediaUrl = (url) => !url?.startsWith('/')
-  ? url
-  : `${API_URL.replace(/\/api\/?$/, '')}${url}`;
+import ServiceImageControl from './ServiceImageControl';
 
 const EMPTY_FORM = {
   name: '',
@@ -29,7 +25,6 @@ export default function ProviderServicesPanel({ account }) {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [imageBusy, setImageBusy] = useState(false);
   const [busyServiceId, setBusyServiceId] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState('');
@@ -114,48 +109,26 @@ export default function ProviderServicesPanel({ account }) {
     }
   };
 
-  const uploadServiceImage = async (event) => {
-    const file = event.target.files?.[0];
-    if (!file || !editingId) return;
-    if (file.size > 5 * 1024 * 1024) {
-      setError('Service images must be 5 MB or smaller.');
-      event.target.value = '';
-      return;
-    }
-    setImageBusy(true);
-    setError('');
-    setNotice('');
-    const formData = new FormData();
-    formData.append('file', file);
-    try {
-      const { data } = await api.post(`/media/provider/services/${editingId}/image`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      setForm((current) => ({ ...current, image: data.image }));
-      setNotice('Image uploaded. This service is pending admin review.');
-      await loadServices();
-    } catch (requestError) {
-      setError(getErrorMessage(requestError, 'Service image could not be uploaded.'));
-    } finally {
-      setImageBusy(false);
-      event.target.value = '';
+  const updateServiceRecord = (updated) => {
+    setServices((current) => current.map((service) => service._id === updated._id ? updated : service));
+    if (editingId === updated._id) {
+      setForm((current) => ({ ...current, image: updated.image || '' }));
     }
   };
 
-  const deleteServiceImage = async () => {
-    if (!editingId) return;
-    setImageBusy(true);
+  const deleteService = async (service) => {
+    if (!window.confirm(`Remove "${service.name}" from your services? Its record and image will be preserved.`)) return;
+    setBusyServiceId(service._id);
     setError('');
     setNotice('');
     try {
-      const { data } = await api.delete(`/media/provider/services/${editingId}/image`);
-      setForm((current) => ({ ...current, image: '' }));
-      setNotice(data.message);
-      await loadServices();
+      const { data } = await api.delete(`/services/provider/${service._id}`);
+      setServices((current) => current.filter((item) => item._id !== service._id));
+      setNotice(data.message || 'Service archived.');
     } catch (requestError) {
-      setError(getErrorMessage(requestError, 'Service image could not be deleted.'));
+      setError(getErrorMessage(requestError, 'Service could not be removed.'));
     } finally {
-      setImageBusy(false);
+      setBusyServiceId('');
     }
   };
 
@@ -227,21 +200,14 @@ export default function ProviderServicesPanel({ account }) {
             <input maxLength={160} value={form.serviceLocation} onChange={(event) => setForm((current) => ({ ...current, serviceLocation: event.target.value }))} className="input-field mt-1" />
           </label>
           <div className="text-sm font-semibold text-slate-700 sm:col-span-2">
-            <label>
-              Service image
-              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={uploadServiceImage} disabled={!editingId || imageBusy} className="input-field mt-1" />
-            </label>
-            {editingId
-              ? <p className="mt-1 text-xs font-normal text-slate-500">Upload or replace this service’s image (5 MB maximum). Image changes require admin review.</p>
-              : <p className="mt-1 text-xs font-normal text-slate-500">Save the service first, then edit it to upload an image.</p>}
-            {form.image && (
-              <div className="mt-3 flex items-center gap-3">
-                <img src={absoluteMediaUrl(form.image)} alt={`${form.name || 'Service'} preview`} className="h-20 w-28 rounded-lg object-cover" />
-                <button type="button" onClick={deleteServiceImage} disabled={!editingId || imageBusy} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50">
-                  {imageBusy ? 'Updating...' : 'Delete image'}
-                </button>
-              </div>
-            )}
+            <span>Service image</span>
+            <div className="mt-2">
+              <ServiceImageControl
+                service={{ ...form, _id: editingId, image: form.image }}
+                mode="provider"
+                onUpdated={updateServiceRecord}
+              />
+            </div>
           </div>
           <label className="text-sm font-semibold text-slate-700">Estimated time
             <input maxLength={120} value={form.estimatedTime} onChange={(event) => setForm((current) => ({ ...current, estimatedTime: event.target.value }))} className="input-field mt-1" />
@@ -267,7 +233,8 @@ export default function ProviderServicesPanel({ account }) {
             const busy = busyServiceId === service._id;
             return (
               <article key={service._id} className="flex flex-col gap-3 rounded-xl border border-slate-200 p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div>
+                <ServiceImageControl service={service} mode="provider" compact onUpdated={updateServiceRecord} />
+                <div className="min-w-0 flex-1">
                   <h3 className="font-bold text-slate-900">{service.name}</h3>
                   <p className="text-sm text-slate-600">{service.category} · ₹{service.basePrice} · {service.approvalStatus || 'Approved'} · {service.isActive ? 'Active' : 'Inactive'}</p>
                   {service.rejectionReason && <p className="mt-1 text-xs text-red-700">Review note: {service.rejectionReason}</p>}
@@ -279,6 +246,9 @@ export default function ProviderServicesPanel({ account }) {
                       {busy ? 'Updating...' : service.isActive ? 'Deactivate' : 'Activate'}
                     </button>
                   )}
+                  <button type="button" onClick={() => deleteService(service)} disabled={busy} className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-50">
+                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                  </button>
                 </div>
               </article>
             );

@@ -12,6 +12,7 @@ import AdminRegistrations from '../components/AdminRegistrations';
 import AdminProviders from '../components/AdminProviders';
 import ServiceBranchesPanel from '../components/ServiceBranchesPanel';
 import AdminMediaManager from '../components/AdminMediaManager';
+import ServiceImageControl from '../components/ServiceImageControl';
 import AdminReviewModeration from '../components/AdminReviewModeration';
 import AdminCategoryLandings from '../components/AdminCategoryLandings';
 import AdminMemberships from '../components/AdminMemberships';
@@ -215,6 +216,15 @@ export default function AdminDashboard() {
     } finally {
       setServiceActionId('');
     }
+  };
+
+  const updateListedService = (updatedService) => {
+    setServices((current) => current.map((service) => (
+      service._id === updatedService._id ? updatedService : service
+    )));
+    setServiceView((current) => (
+      current?._id === updatedService._id ? updatedService : current
+    ));
   };
 
   const updateServiceStatus = async (service, action) => {
@@ -632,7 +642,7 @@ export default function AdminDashboard() {
                       return (
                       <tr key={s._id} className="hover:bg-slate-800/50 transition-colors">
                         <td className="px-5 py-4">
-                          <ServiceThumbnail service={s} className="h-14 w-20" />
+                          <ServiceImageControl service={s} mode="admin" compact onUpdated={updateListedService} />
                         </td>
                         <td className="px-5 py-4 text-white font-semibold">{s.name}</td>
                         <td className="px-5 py-4">
@@ -814,8 +824,15 @@ export default function AdminDashboard() {
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-semibold text-slate-300 mb-1.5">Image URL</label>
-                <input value={form.image} onChange={e => setForm({ ...form, image: e.target.value })} className="input-field" placeholder="https://..." />
+                <p className="mb-1.5 text-sm font-semibold text-slate-300">Service image</p>
+                <ServiceImageControl
+                  service={{ ...form, _id: editId }}
+                  mode="admin"
+                  onUpdated={(updatedService) => {
+                    updateListedService(updatedService);
+                    setForm((current) => ({ ...current, image: updatedService.image || '' }));
+                  }}
+                />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>

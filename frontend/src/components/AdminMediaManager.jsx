@@ -19,6 +19,7 @@ export default function AdminMediaManager() {
   const [serviceId, setServiceId] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [previewUrl, setPreviewUrl] = useState('');
 
   const load = async () => {
@@ -45,12 +46,21 @@ export default function AdminMediaManager() {
   const upload = async (event) => {
     event.preventDefault();
     if (!file) return;
+    if (kind === 'service-image' && !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setError('Choose a JPG, JPEG, PNG, or WebP service image.');
+      return;
+    }
+    if (kind === 'service-image' && file.size > 5 * 1024 * 1024) {
+      setError('Service images must be 5 MB or smaller.');
+      return;
+    }
     if (kind === 'customer-review' && (!consent || !customerName.trim())) {
       setError('Customer name and consent are required for review videos.');
       return;
     }
     setSaving(true);
     setError('');
+    setNotice('');
     const form = new FormData();
     form.append('file', file);
     form.append('title', title);
@@ -59,9 +69,7 @@ export default function AdminMediaManager() {
     if (serviceId) form.append('serviceId', serviceId);
     try {
       const { data } = await api.post(`/media/admin/upload/${kind}`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
-      if (kind === 'service-image' && serviceId) {
-        await api.put(`/admin/services/${serviceId}`, { image: data.media.url });
-      }
+      setNotice(data.cleanupWarning || (kind === 'service-image' ? 'Image uploaded and saved to the selected service.' : 'Media uploaded.'));
       setFile(null);
       setTitle('');
       setCustomerName('');
@@ -75,10 +83,24 @@ export default function AdminMediaManager() {
     }
   };
 
-  const remove = async (id) => {
+  const remove = async (item) => {
     if (!window.confirm('Delete this media item?')) return;
-    await api.delete(`/media/admin/${id}`);
-    await load();
+    setError('');
+    setNotice('');
+    try {
+      let successMessage;
+      if (item.kind === 'service-image' && item.serviceId) {
+        const { data } = await api.delete(`/media/admin/services/${item.serviceId}/image`);
+        successMessage = data.message;
+      } else {
+        const { data } = await api.delete(`/media/admin/${item._id}`);
+        successMessage = data.message;
+      }
+      await load();
+      setNotice(successMessage || (item.kind === 'service-image' ? 'Service image removed.' : 'Media item deleted.'));
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to delete media.');
+    }
   };
 
   const togglePublished = async (item) => {
@@ -97,6 +119,7 @@ export default function AdminMediaManager() {
       <form onSubmit={upload} className="card-shadow p-6">
         <h2 className="text-xl font-bold text-slate-900">Upload media</h2>
         {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {notice && <p role="status" className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
         <div className="mt-5 grid gap-4 md:grid-cols-2">
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">Media type</label>
@@ -106,7 +129,7 @@ export default function AdminMediaManager() {
           </div>
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">File (MP4 or image)</label>
-            <input type="file" accept={kind === 'service-image' ? 'image/jpeg,image/png,image/webp,image/gif,image/avif' : 'video/mp4'} onChange={(event) => setFile(event.target.files?.[0] || null)} className="input-field" required />
+            <input type="file" accept={kind === 'service-image' ? 'image/jpeg,image/png,image/webp' : 'video/mp4'} onChange={(event) => setFile(event.target.files?.[0] || null)} className="input-field" required />
           </div>
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">Title</label>
@@ -157,7 +180,7 @@ export default function AdminMediaManager() {
                     {item.published ? 'Unpublish' : 'Publish'}
                   </button>
                 )}
-                <button type="button" onClick={() => remove(item._id)} className="ml-auto flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">
+                <button type="button" onClick={() => remove(item)} className="ml-auto flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">
                   <Trash2 className="h-3.5 w-3.5" /> Delete
                 </button>
               </div>

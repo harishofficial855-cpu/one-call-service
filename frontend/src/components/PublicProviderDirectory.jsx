@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MapPin, Search, Star } from 'lucide-react';
+import { Image as ImageIcon, MapPin, Search, Star } from 'lucide-react';
 import api from '../services/api';
+import { API_URL } from '../services/apiConfig';
 import ProviderContactButtons from './ProviderContactButtons';
 import {
   filterPublicProviders,
@@ -11,6 +12,23 @@ import {
   getPublicProviderWorks,
   hasPublicWorks,
 } from '../services/providerDirectory';
+
+const absoluteMediaUrl = (url) => !url?.startsWith('/')
+  ? url
+  : `${API_URL.replace(/\/api\/?$/, '')}${url}`;
+
+function WorkImage({ work }) {
+  const [failed, setFailed] = useState(false);
+  const imageUrl = absoluteMediaUrl(work.image);
+
+  return (
+    <div className="relative flex h-16 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-blue-50 text-blue-600">
+      {imageUrl && !failed
+        ? <img src={imageUrl} alt={work.name} loading="lazy" onError={() => setFailed(true)} className="absolute inset-0 h-full w-full object-cover" />
+        : <ImageIcon className="h-6 w-6" aria-label="No service image" />}
+    </div>
+  );
+}
 
 export default function PublicProviderDirectory() {
   const [providers, setProviders] = useState([]);
@@ -131,9 +149,12 @@ export default function PublicProviderDirectory() {
                     <ul className="space-y-2">
                       {works.map((work) => (
                         <li key={work._id} className="flex flex-col gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
-                          <div className="min-w-0">
-                            <p className="break-words text-sm font-semibold text-slate-900">{work.name}</p>
-                            <p className="mt-0.5 text-sm font-extrabold text-blue-800">₹{Number(work.basePrice).toLocaleString('en-IN')} <span className="font-medium text-slate-500">fixed price</span></p>
+                          <div className="flex min-w-0 items-center gap-3">
+                            <WorkImage work={work} />
+                            <div className="min-w-0">
+                              <p className="break-words text-sm font-semibold text-slate-900">{work.name}</p>
+                              <p className="mt-0.5 text-sm font-extrabold text-blue-800">₹{Number(work.basePrice).toLocaleString('en-IN')} <span className="font-medium text-slate-500">fixed price</span></p>
+                            </div>
                           </div>
                           <Link
                             to="/booking"
