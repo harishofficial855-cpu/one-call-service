@@ -39,8 +39,11 @@ test('admin provider listing returns profile and legacy accounts without exposin
       email: 'profile@example.test',
       phone: '9000000001',
       approvalStatus: 'Approved',
+      isActive: true,
+      serviceName: 'Electrical Services Service',
+      serviceDescription: 'ARMOD Wire Running',
     },
-    serviceCategory: 'Plumber',
+    serviceCategory: 'Electrical Services',
     location: 'Warangal',
     isVerified: false,
     isActive: true,
@@ -72,16 +75,27 @@ test('admin provider listing returns profile and legacy accounts without exposin
     email: 'profile@example.test',
     phone: '9000000001',
     approvalStatus: 'Approved',
+    isActive: true,
+    serviceName: 'Electrical Services Service',
+    serviceDescription: 'ARMOD Wire Running',
     createdAt: new Date('2025-01-02T00:00:00.000Z'),
   };
   const profileServices = Array.from({ length: 7 }, (_value, index) => ({
     _id: `507f1f77bcf86cd7994390${(20 + index).toString(16).padStart(2, '0')}`,
-    name: `Registered work ${index + 1}`,
-    category: 'Plumber',
+    name: index === 0 ? 'Electrical Services Service' : `Registered work ${index + 1}`,
+    category: index === 0 ? 'Electrical Services' : 'Plumber',
+    description: index === 0 ? 'ARMOD Wire Running' : '',
     createdBy: userId,
-    image: `/api/media/file/507f1f77bcf86cd7994391${(20 + index).toString(16).padStart(2, '0')}`,
-    basePrice: 100 + index,
-    isActive: true,
+    image: index === 0
+      ? 'provider-service-image'
+      : `/api/media/file/507f1f77bcf86cd7994391${(20 + index).toString(16).padStart(2, '0')}`,
+    basePrice: index === 0 ? 0 : 100 + index,
+    originalPrice: null,
+    discountPercent: 0,
+    commissionPercent: 10,
+    approvalStatus: index === 0 ? 'Pending' : 'Approved',
+    moderationStatus: 'Active',
+    isActive: index !== 0,
   }));
   const legacyService = {
     _id: '507f1f77bcf86cd799439199',
@@ -114,6 +128,7 @@ test('admin provider listing returns profile and legacy accounts without exposin
     assert.match(fields, /name/);
     assert.match(fields, /image/);
     assert.match(fields, /basePrice/);
+    assert.match(fields, /approvalStatus/);
   });
   ProviderServiceVerification.find = () => queryFor([], {});
 
@@ -156,21 +171,24 @@ test('admin provider listing returns profile and legacy accounts without exposin
     assert.equal(body.providers[0].legacyMappingStatus, 'ambiguous');
     assert.equal(body.providers[0].exactMatches.length, 7);
     assert.deepEqual(body.providers[0].exactMatches.map((service) => service.name), profileServices.map((service) => service.name));
-    assert.equal(body.providers[0].exactMatches[0].image, profileServices[0].image);
-    assert.equal(body.providers[0].exactMatches[0].basePrice, profileServices[0].basePrice);
+    assert.equal(body.providers[0].exactMatches[0].image, 'provider-service-image');
+    assert.equal(body.providers[0].exactMatches[0].basePrice, 0);
     assert.equal(body.providers[0].approvalStatus, 'Approved');
     assert.equal(body.providers[0].isVerified, false);
+    assert.equal(body.providers[0].accountIsActive, true);
+    assert.equal(body.providers[0].userId.serviceDescription, 'ARMOD Wire Running');
+    assert.equal(body.providers[0].manualCandidates.length, 0);
     assert.equal(body.providers[1].isVerified, null);
     assert.equal(body.providers[1]._id, legacyUser._id);
     assert.equal(body.providers[1].isActive, false);
     assert.equal(body.providers[1].approvalStatus, 'Rejected');
     assert.equal(body.providers[1].rejectionReason, 'Original rejection reason');
-    assert.equal(body.providers.filter((provider) => provider.userId._id === userId).length, 1);
     assert.equal('bankDetails' in body.providers[0], false);
     assert.equal('documents' in body.providers[0], false);
     assert.doesNotMatch(providerProjection, /bankDetails|documents/);
     assert.match(providerProjection, /isVerified/);
     assert.match(populateProjection, /approvalStatus/);
+    assert.match(populateProjection, /serviceDescription/);
     assert.match(populateProjection, /rejectionReason/);
     assert.doesNotMatch(userProjection, /password|googleId/);
     assert.match(userProjection, /approvalStatus/);

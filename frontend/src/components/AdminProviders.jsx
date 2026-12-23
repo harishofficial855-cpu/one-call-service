@@ -6,7 +6,9 @@ import {
   rejectProviderVerification,
   revokeProviderVerification,
 } from '../services/providerVerificationApi';
+import { categoryImageUrl } from '../services/categoryLandingApi';
 import ProviderWorksManager from './ProviderWorksManager';
+import { Image as ImageIcon } from 'lucide-react';
 
 const PAGE_SIZE = 10;
 
@@ -28,6 +30,25 @@ const formatDate = (value) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? 'Not recorded' : date.toLocaleDateString();
 };
+
+const formatCurrency = (value) => (
+  value === null || value === undefined || value === '' || !Number.isFinite(Number(value))
+    ? 'Not recorded'
+    : `₹${Number(value).toLocaleString('en-IN')}`
+);
+
+function ServicePreview({ service }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const imageUrl = categoryImageUrl(service.image);
+
+  return (
+    <div className="relative flex h-16 w-20 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-700 bg-slate-800 text-slate-500">
+      {imageUrl && !imageFailed
+        ? <img src={imageUrl} alt={service.name || 'Service'} loading="lazy" onError={() => setImageFailed(true)} className="absolute inset-0 h-full w-full object-cover" />
+        : <ImageIcon size={20} aria-label="No service image" />}
+    </div>
+  );
+}
 
 export default function AdminProviders({ onProviderDeleted }) {
   const [providers, setProviders] = useState([]);
@@ -156,12 +177,14 @@ export default function AdminProviders({ onProviderDeleted }) {
     setProviderDeleteError('');
     setProviderDeleteMessage('');
     setProviderDeleteRefreshError('');
-    const selected = selectedProvider.verification?.selectedServiceIds || [];
+    const verification = selectedProvider.verification;
+    const selected = verification?.selectedServiceIds || [];
     setSelectedServiceIds(selected.map((id) => String(id)));
-    setEvidenceReference('');
-    setEvidenceNotes('');
+    setEvidenceType(verification?.evidenceType || 'provider_confirmation');
+    setEvidenceReference(verification?.evidenceReference || '');
+    setEvidenceNotes(verification?.evidenceNotes || '');
     setVerificationMessage('');
-  }, [selectedProviderId, serviceCategories]);
+  }, [selectedProvider, serviceCategories]);
 
   const reloadProviders = async () => {
     const { data } = await api.get('/admin/providers');
@@ -278,6 +301,14 @@ export default function AdminProviders({ onProviderDeleted }) {
     }
     if (action === 'approve' && selectedServiceIds.length === 0) {
       setVerificationMessage('Select at least one service to approve.');
+      return;
+    }
+    if (!selectedProvider.verification && selectedServiceIds.length === 0) {
+      setVerificationMessage('Select at least one service to start verification.');
+      return;
+    }
+    if (action === 'revoke' && !selectedProvider.verification) {
+      setVerificationMessage('There is no verification record to revoke.');
       return;
     }
     if (!evidenceReference.trim()) {
@@ -423,7 +454,7 @@ export default function AdminProviders({ onProviderDeleted }) {
                     <td className="px-4 py-3">{displayValue(provider.manualVerificationStatus === 'approved' ? 'Manually approved' : provider.legacyMappingStatus)}</td>
                     <td className="px-4 py-3">{displayValue(provider.approvalStatus)}</td>
                     <td className="px-4 py-3">{displayStatus(provider.isVerified, 'Verified', 'Pending')}</td>
-                    <td className="px-4 py-3">{displayStatus(provider.isActive, 'Active', 'Inactive')}</td>
+                    <td className="px-4 py-3">{displayStatus(provider.accountIsActive ?? provider.isActive, 'Active', 'Inactive')}</td>
                     <td className="px-4 py-3">{formatDate(provider.createdAt)}</td>
                     <td className="px-4 py-3">
                       <button
@@ -470,9 +501,11 @@ export default function AdminProviders({ onProviderDeleted }) {
             <Detail label="Approval status" value={selectedProvider.approvalStatus} />
             <Detail label="Rejection reason" value={selectedProvider.rejectionReason} />
             <Detail label="Verification" value={displayStatus(selectedProvider.isVerified, 'Verified', 'Pending')} />
-            <Detail label="Account status" value={displayStatus(selectedProvider.isActive, 'Active', 'Inactive')} />
+            <Detail label="Account status" value={displayStatus(selectedProvider.accountIsActive ?? selectedProvider.isActive, 'Active', 'Inactive')} />
             <Detail label="Registration date" value={formatDate(selectedProvider.createdAt)} />
             <Detail label="Description" value={selectedProvider.description} />
+            <Detail label="Registered service name" value={selectedProvider.userId?.serviceName} />
+            <Detail label="Registered service description" value={selectedProvider.userId?.serviceDescription} />
           </dl>
           <section aria-label="Assign provider service category" className="mt-6 border-t border-slate-700 pt-5">
             <h4 className="text-sm font-bold text-white">Provider service category</h4>
@@ -548,14 +581,25 @@ export default function AdminProviders({ onProviderDeleted }) {
                     onChange={() => toggleServiceSelection(String(service._id))}
                     className="mt-0.5"
                   />
-                  <span>
+                  <ServicePreview service={service} />
+                  <span className="min-w-0">
                     <strong>{service.name || 'Unnamed service'}</strong>
                     <span className="block text-xs text-slate-400">{service.category || 'Category not recorded'} · {service._id}</span>
+                    <span className="mt-1 block whitespace-pre-wrap text-xs text-slate-300">{service.description || 'No service description recorded.'}</span>
+                    <span className="mt-1 block text-xs text-slate-400">
+                      Customer price: {formatCurrency(service.basePrice)}
+                      {Number(service.originalPrice) > Number(service.basePrice) && ` · Original price: ${formatCurrency(service.originalPrice)}`}
+                      {service.discountPercent > 0 && ` · Discount: ${service.discountPercent}%`}
+                      {` · Platform commission: ${service.commissionPercent ?? 10}%`}
+                    </span>
+                    <span className="mt-1 block text-xs text-slate-500">
+                      {service.approvalStatus || 'Approval status not recorded'} · {service.isActive ? 'Active' : 'Inactive'}
+                    </span>
                   </span>
                 </label>
               ))}
               {(!selectedProvider.exactMatches?.length && !selectedProvider.manualCandidates?.length) && (
-                <p className="text-sm text-slate-400">No exact-ID candidate services are available.</p>
+                <p className="text-sm text-slate-400">No existing service candidates are available for this provider category.</p>
               )}
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
