@@ -777,18 +777,9 @@ export const getAvailableSlots = asyncHandler(async (req, res) => {
 
 export const getAllProviders = asyncHandler(async (req, res) => {
   const { serviceCategory, location } = req.query;
-  const profileFilter = { isActive: true, isVerified: true };
 
-  if (serviceCategory) profileFilter.serviceCategory = serviceCategory;
-  if (location) {
-    profileFilter.$or = [
-      { location },
-      { serviceLocations: location },
-    ];
-  }
-
-  const [profiles, legacyUsers, verifications] = await Promise.all([
-    Provider.find(profileFilter)
+  const [profiles, legacyUsers] = await Promise.all([
+    Provider.find()
       .select('userId serviceCategory experience description specialization location serviceLocations availability isActive isVerified createdAt')
       .populate('userId', 'name phone approvalStatus isActive')
       .sort({ createdAt: -1 })
@@ -796,112 +787,120 @@ export const getAllProviders = asyncHandler(async (req, res) => {
     User.find({
       role: 'provider',
       isActive: true,
-      approvalStatus: { $nin: ['Pending', 'Rejected'] },
+      approvalStatus: 'Approved',
     })
       .select('name phone approvalStatus isActive serviceCategory serviceName experience serviceLocation serviceDescription address availableTime createdAt')
       .sort({ createdAt: -1 })
       .lean(),
-    ProviderServiceVerification.find({
+  ]);
+  const profileUserIds = new Set(profiles
+    .map((provider) => provider.userId?._id?.toString() || provider.userId?.toString())
+    .filter(Boolean));
+  const eligibleProfileUserIds = new Set();
+  const eligibleProfiles = profiles.filter((provider) => {
+    const user = provider.userId;
+    const userId = user?._id?.toString();
+    if (
+      !userId ||
+      provider.isActive !== true ||
+      provider.isVerified !== true ||
+      user.isActive !== true ||
+      user.approvalStatus !== 'Approved' ||
+      eligibleProfileUserIds.has(userId)
+    ) return false;
+    eligibleProfileUserIds.add(userId);
+    return true;
+  });
+  const eligibleLegacyUsers = legacyUsers.filter((user) => (
+    user.isActive === true &&
+    user.approvalStatus === 'Approved' &&
+    !profileUserIds.has(user._id.toString())
+  ));
+  const providerUserIds = [...new Set([
+    ...eligibleProfiles.map((provider) => provider.userId._id.toString()),
+    ...eligibleLegacyUsers.map((user) => user._id.toString()),
+  ])];
+  const verifications = providerUserIds.length
+    ? await ProviderServiceVerification.find({
+      providerUserId: { $in: providerUserIds },
       status: 'approved',
       publicationStatus: 'published',
-    }).lean(),
-  ]);
+    }).lean()
+    : [];
   const verificationByUser = new Map(
     verifications.map((verification) => [verification.providerUserId.toString(), verification])
   );
   const publishedServiceIds = [
-    ...new Set(verifications.flatMap((verification) => verification.selectedServiceIds.map((id) => id.toString()))),
+    ...new Set(verifications.flatMap((verification) => (
+      Array.isArray(verification.selectedServiceIds)
+        ? verification.selectedServiceIds.map((id) => id.toString())
+        : []
+    ))),
   ];
-  const publishedServices = publishedServiceIds.length
-    ? await Service.find(publicServiceFilter({
-      _id: { $in: publishedServiceIds },
-    })).select('name category description basePrice image estimatedTime serviceLocation availableTime address experience providerName phone createdBy').lean()
-    : [];
+  const [works, publishedServices] = await Promise.all([
+    providerUserIds.length
+      ? Service.find(publicServiceFilter({
+        createdBy: { $in: providerUserIds },
+        basePrice: { $gt: 0 },
+      }))
+        .select('name category description basePrice image estimatedTime serviceLocation availableTime createdBy')
+        .sort({ createdAt: 1 })
+        .lean()
+      : [],
+    publishedServiceIds.length
+      ? Service.find(publicServiceFilter({
+        _id: { $in: publishedServiceIds },
+        basePrice: { $gt: 0 },
+      })).select('name category description basePrice image estimatedTime serviceLocation availableTime address experience createdBy').lean()
+      : [],
+  ]);
   const publishedServiceById = new Map(publishedServices.map((service) => [service._id.toString(), service]));
-  const providerUserIds = [
-    ...new Set([
-      ...profiles.map((provider) => provider.userId?._id?.toString() || provider.userId?.toString()),
-    ].filter(Boolean)),
-  ];
-  const bookableProviderUserIds = new Set(providerUserIds);
-  const works = providerUserIds.length
-    ? await Service.find(publicServiceFilter({
-      createdBy: { $in: providerUserIds },
-      basePrice: { $gt: 0 },
-    }))
-      .select('name category description basePrice image estimatedTime serviceLocation availableTime createdBy')
-      .sort({ createdAt: 1 })
-      .lean()
-    : [];
   const worksByUser = new Map();
-  works.forEach((work) => {
-    const ownerId = work.createdBy?.toString();
-    if (!ownerId) return;
+  const addWork = (ownerId, service) => {
+    const name = typeof service.name === 'string' ? service.name.trim() : '';
+    const basePrice = Number(service.basePrice);
+    if (!name || !Number.isFinite(basePrice) || basePrice <= 0) return;
     const ownerWorks = worksByUser.get(ownerId) || [];
+    if (ownerWorks.some((work) => work._id.toString() === service._id.toString())) return;
     ownerWorks.push({
-      _id: work._id,
-      name: work.name,
-      category: work.category,
-      description: work.description,
-      basePrice: work.basePrice,
-      image: work.image,
-      estimatedTime: work.estimatedTime,
-      serviceLocation: work.serviceLocation,
-      availableTime: work.availableTime,
+      _id: service._id,
+      name,
+      category: service.category,
+      description: service.description,
+      basePrice,
+      image: service.image,
+      estimatedTime: service.estimatedTime,
+      serviceLocation: service.serviceLocation,
+      availableTime: service.availableTime,
     });
     worksByUser.set(ownerId, ownerWorks);
+  };
+  works.forEach((work) => {
+    const ownerId = work.createdBy?.toString();
+    if (ownerId && providerUserIds.includes(ownerId)) addWork(ownerId, work);
   });
   verifications.forEach((verification) => {
     const ownerId = verification.providerUserId.toString();
-    if (!bookableProviderUserIds.has(ownerId)) return;
-    const ownerWorks = worksByUser.get(ownerId) || [];
-    verification.selectedServiceIds.forEach((serviceId) => {
+    (verification.selectedServiceIds || []).forEach((serviceId) => {
       const service = publishedServiceById.get(serviceId.toString());
       if (
         !service ||
-        !service.name ||
-        Number(service.basePrice) <= 0 ||
         (service.createdBy && service.createdBy.toString() !== ownerId) ||
-        ownerWorks.some((work) => work._id.toString() === service._id.toString())
+        !providerUserIds.includes(ownerId)
       ) return;
-      ownerWorks.push({
-        _id: service._id,
-        name: service.name,
-        category: service.category,
-        description: service.description,
-        basePrice: service.basePrice,
-        image: service.image,
-        estimatedTime: service.estimatedTime,
-        serviceLocation: service.serviceLocation,
-        availableTime: service.availableTime,
-      });
+      addWork(ownerId, service);
     });
-    worksByUser.set(ownerId, ownerWorks);
   });
 
-  const profileUserIds = new Set();
-  const reviewedProfiles = profiles
-    .filter((provider) => {
-      const linkedUser = provider.userId;
-      if (linkedUser && (
-        linkedUser.isActive === false ||
-        ['Pending', 'Rejected'].includes(linkedUser.approvalStatus)
-      )) return false;
-      const userId = linkedUser?._id?.toString();
-      if (userId) {
-        if (profileUserIds.has(userId)) return false;
-        profileUserIds.add(userId);
-      }
-      return true;
-    })
+  const reviewedProfiles = eligibleProfiles
     .map((provider) => ({
       _id: provider._id,
-      userId: provider.userId ? {
+      userId: {
         _id: provider.userId._id,
         name: provider.userId.name,
         phone: provider.userId.phone,
-      } : null,
-      approvalStatus: provider.userId?.approvalStatus ?? 'Approved',
+      },
+      approvalStatus: provider.userId.approvalStatus,
       serviceCategory: provider.serviceCategory,
       experience: provider.experience,
       description: provider.description,
@@ -914,33 +913,44 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       isVerified: provider.isVerified,
       registrationSource: 'Provider profile',
       createdAt: provider.createdAt,
-    }));
+    }))
+    .filter((provider) => provider.works.length > 0);
 
-  const legacyProviders = legacyUsers
+  const legacyProviders = eligibleLegacyUsers
     .filter((user) => (
-      user.isActive === true &&
-      !['Pending', 'Rejected'].includes(user.approvalStatus) &&
       !profileUserIds.has(user._id.toString())
     ))
     .map((user) => {
       const verification = verificationByUser.get(user._id.toString());
       const selected = verification
-        ? verification.selectedServiceIds
+        ? (verification.selectedServiceIds || [])
           .map((id) => publishedServiceById.get(id.toString()))
           .filter(Boolean)
         : [];
       const primary = selected.length === 1
         ? selected[0]
         : selected.find((service) => verification.primaryServiceId?.toString() === service._id.toString()) || null;
-      const mapped = mapLegacyProvider(user, primary ? [primary] : []);
+      const ownerId = user._id.toString();
+      const ownedPrimary = works.find((service) => service.createdBy?.toString() === ownerId);
+      const mapped = mapLegacyProvider(user, ownedPrimary ? [ownedPrimary] : []);
+      const detailService = ownedPrimary || primary;
+      if (detailService) {
+        mapped.serviceCategory ||= detailService.category || '';
+        mapped.experience ||= detailService.experience || '';
+        mapped.description ||= detailService.description || '';
+        mapped.location ||= detailService.serviceLocation || detailService.address || '';
+        if (!mapped.serviceLocations.length && mapped.location) mapped.serviceLocations = [mapped.location];
+        mapped.availableTime ||= detailService.availableTime || '';
+      }
       return {
         ...mapped,
-        works: worksByUser.get(user._id.toString()) || [],
+        works: worksByUser.get(ownerId) || [],
         isVerified: false,
         manualVerificationStatus: verification ? 'approved' : 'unverified',
         publishedServiceIds: selected.map((service) => service._id),
       };
-    });
+    })
+    .filter((provider) => provider.works.length > 0);
 
   const merged = [...reviewedProfiles, ...legacyProviders]
     .filter((provider) => {
