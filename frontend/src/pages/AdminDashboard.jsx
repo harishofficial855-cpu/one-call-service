@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import api from '../services/api';
-import { Trash2, Plus, Pencil, X, Check, Loader2 } from 'lucide-react';
+import { Trash2, Plus, Pencil, X, Check, Loader2, Eye, Image as ImageIcon } from 'lucide-react';
 import { useAuthStore } from '../store';
 import { useNavigate } from 'react-router-dom';
+import { categoryImageUrl } from '../services/categoryLandingApi';
+import { getApiErrorMessage } from '../services/apiErrorMessage';
 import HospitalRequestsPanel from '../components/HospitalRequestsPanel';
 import HospitalServiceProvidersPanel from '../components/HospitalServiceProvidersPanel';
 import AdminLeadAnalytics from '../components/AdminLeadAnalytics';
@@ -17,6 +19,54 @@ import AdminComplaints from '../components/AdminComplaints';
 
 const EMPTY_FORM = { name: '', category: '', description: '', basePrice: '', originalPrice: '', discountPercent: 0, priceType: 'Starting', inspectionCharge: 0, durationMinutes: 60, image: '', estimatedTime: '', isActive: true };
 const CATEGORIES = ['Haircut', 'Women Haircut', "Women's Haircut", 'Plumber', 'Electrician', 'Electrical Services', 'Water Tank Cleaning', 'House Cleaning', 'Painting Service', 'Electronics Repair Service', 'Home Construction', 'Reels / Event Video Shoot', 'Chef', 'Security', 'Water Can', 'Tent Service', 'Goat Cutter', 'Mutton Cutter', 'Chicken Cutter', 'Yoga & Diet Teacher', 'Nurse', 'Physiotherapy', 'Food Diet Teacher', 'Caretaker', 'Other'];
+const currencyFormat = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 });
+const formatCurrency = (value) => (
+  value === null || value === undefined || value === '' || !Number.isFinite(Number(value))
+    ? '—'
+    : currencyFormat.format(Number(value))
+);
+
+const providerDetails = (service) => {
+  const account = service.providerAccount
+    || (service.createdBy && typeof service.createdBy === 'object' ? service.createdBy : null);
+  const hasProvider = Boolean(service.createdBy || service.providerName?.trim() || service.phone?.trim());
+  const linkStatus = service.providerLinkStatus;
+  const approved = !hasProvider || (
+    account?.role === 'provider'
+    && account.approvalStatus === 'Approved'
+    && account.isActive !== false
+    && linkStatus !== 'ambiguous'
+  );
+  let status = 'Platform managed';
+  if (hasProvider && linkStatus === 'ambiguous') status = 'Ambiguous provider link';
+  else if (hasProvider && !account) status = 'Provider needs linking';
+  else if (hasProvider && account?.role !== 'provider') status = 'Not a provider account';
+  else if (hasProvider && account.approvalStatus !== 'Approved') status = account.approvalStatus || 'Approval unknown';
+  else if (hasProvider && account.isActive === false) status = 'Inactive';
+  else if (hasProvider) status = 'Approved';
+
+  return {
+    account,
+    hasProvider,
+    approved,
+    status,
+    name: account?.name || service.providerName || (hasProvider ? 'Provider account not linked' : 'One Call Service'),
+    email: account?.email || (hasProvider ? 'Email unavailable' : '—'),
+  };
+};
+
+function ServiceThumbnail({ service, className }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const imageUrl = categoryImageUrl(service?.image);
+
+  return (
+    <div className={`relative flex items-center justify-center overflow-hidden rounded-lg border border-slate-700 bg-slate-800 text-slate-500 ${className}`}>
+      {imageUrl && !imageFailed
+        ? <img src={imageUrl} alt={service.name} loading="lazy" onError={() => setImageFailed(true)} className="absolute inset-0 h-full w-full object-cover" />
+        : <ImageIcon size={20} aria-label="No service image" />}
+    </div>
+  );
+}
 
 export default function AdminDashboard() {
   const logout = useAuthStore((state) => state.logout);
@@ -27,6 +77,7 @@ export default function AdminDashboard() {
   const [serviceError, setServiceError] = useState('');
   const [serviceNotice, setServiceNotice] = useState('');
   const [serviceActionId, setServiceActionId] = useState('');
+  const [serviceView, setServiceView] = useState(null);
   const [categories, setCategories] = useState([]);
   const [categoryForm, setCategoryForm] = useState({ name: '', description: '' });
   const [categoryEditId, setCategoryEditId] = useState('');
@@ -55,9 +106,13 @@ export default function AdminDashboard() {
     setServiceError('');
     try {
       const { data } = await api.get('/admin/services');
-      setServices(Array.isArray(data.services) ? data.services : []);
+      if (!Array.isArray(data?.services)) {
+        throw new Error('The services API returned an unexpected response.');
+      }
+      setServices(data.services);
     } catch (error) {
-      setServiceError(error.response?.data?.message || 'Services could not be loaded.');
+      setServices([]);
+      setServiceError(getApiErrorMessage(error, error.message || 'Services could not be loaded.'));
     } finally {
       setServiceLoading(false);
     }
@@ -66,10 +121,15 @@ export default function AdminDashboard() {
   useEffect(() => {
     Promise.all([
       api.get('/admin/stats').then(r => setStats(r.data.stats)).catch(() => {}),
-      loadServices(),
       api.get('/admin/categories').then(r => setCategories(r.data.categories || [])).catch(() => {}),
     ]).finally(() => setLoading(false));
-  }, [loadServices]);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'services') return undefined;
+    loadServices();
+    return undefined;
+  }, [activeTab, loadServices]);
 
   useEffect(() => {
     if (activeTab !== 'analytics') return undefined;
@@ -240,6 +300,16 @@ export default function AdminDashboard() {
     rows.set(click.providerId, row);
     return rows;
   }, new Map());
+  const viewedProvider = serviceView ? providerDetails(serviceView) : null;
+  const viewedPrice = Number(serviceView?.basePrice);
+  const viewedCommissionPercent = Number(serviceView?.commissionPercent ?? 10);
+  const viewedPricingValid = Number.isFinite(viewedPrice)
+    && Number.isFinite(viewedCommissionPercent)
+    && viewedCommissionPercent >= 0
+    && viewedCommissionPercent <= 100;
+  const viewedCommission = viewedPricingValid
+    ? Math.round((viewedPrice * viewedCommissionPercent / 100) * 100) / 100
+    : null;
 
   return (
     <div className="min-h-screen bg-slate-900">
@@ -510,7 +580,9 @@ export default function AdminDashboard() {
         {activeTab === 'services' && (
           <div>
             <div className="flex justify-between items-center mb-6">
-              <h2 className="text-xl font-bold text-white">All Services ({services.length})</h2>
+              <h2 className="text-xl font-bold text-white">
+                {serviceLoading ? 'Loading services...' : serviceError ? 'Services unavailable' : `All Services (${services.length})`}
+              </h2>
               <button onClick={openAdd}
                 className="btn-primary flex items-center space-x-2 py-2 text-sm">
                 <Plus size={18} />
@@ -527,46 +599,92 @@ export default function AdminDashboard() {
                 <table className="w-full">
                   <thead className="bg-slate-800 border-b border-slate-700">
                     <tr>
-                      {['Service Name', 'Category', 'Provider', 'Status', 'Price', 'Rating', 'Actions'].map(h => (
+                      {['Image', 'Service Name', 'Category', 'Provider Name', 'Provider Email', 'Customer Price', 'Platform Commission', 'Provider Receives', 'Provider Approval', 'Service Status', 'Rating', 'Actions'].map(h => (
                         <th key={h} className="px-5 py-3 text-left text-xs font-bold text-slate-400 uppercase tracking-wider">{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-700/50">
                     {serviceLoading ? (
-                      <tr><td colSpan="7" className="px-5 py-10 text-center text-slate-300"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Loading services...</td></tr>
+                      <tr><td colSpan="12" role="status" className="px-5 py-10 text-center text-slate-300"><Loader2 className="mr-2 inline h-4 w-4 animate-spin" />Loading services from the admin API...</td></tr>
+                    ) : serviceError ? (
+                      <tr><td colSpan="12" className="px-5 py-10 text-center text-red-300">Services could not be loaded. Use Retry loading services to try again.</td></tr>
                     ) : services.length > 0 ? services.map((s) => {
                       const actionBusy = serviceActionId.startsWith(`${s._id}:`) || serviceActionId === s._id;
-                      const archived = Boolean(s.deletedAt);
+                      const archived = Boolean(s.deletedAt || s.archivedAt || s.isDeleted);
                       const approvalStatus = s.approvalStatus || 'Approved';
+                      const provider = providerDetails(s);
+                      const customerPrice = Number(s.basePrice);
+                      const commissionPercent = Number(s.commissionPercent ?? 10);
+                      const hasValidPricing = Number.isFinite(customerPrice)
+                        && Number.isFinite(commissionPercent)
+                        && commissionPercent >= 0
+                        && commissionPercent <= 100;
+                      const commissionAmount = hasValidPricing
+                        ? Math.round((customerPrice * commissionPercent / 100) * 100) / 100
+                        : null;
+                      const providerAmount = hasValidPricing
+                        ? Math.round((customerPrice - commissionAmount) * 100) / 100
+                        : null;
+                      const hasDiscount = Number(s.originalPrice) > customerPrice;
                       return (
                       <tr key={s._id} className="hover:bg-slate-800/50 transition-colors">
+                        <td className="px-5 py-4">
+                          <ServiceThumbnail service={s} className="h-14 w-20" />
+                        </td>
                         <td className="px-5 py-4 text-white font-semibold">{s.name}</td>
                         <td className="px-5 py-4">
                           <span className="bg-amber-500/10 text-amber-400 border border-amber-500/20 px-3 py-1 rounded-full text-xs font-semibold">{s.category}</span>
                         </td>
-                        <td className="px-5 py-4 text-sm text-slate-300">
-                          {s.createdBy?.name || s.providerName || 'One Call Service'}
-                          {s.createdBy?.email && <span className="block text-xs text-slate-500">{s.createdBy.email}</span>}
+                        <td className="px-5 py-4 text-sm text-slate-300">{provider.name}</td>
+                        <td className="px-5 py-4 text-sm text-slate-400">{provider.email}</td>
+                        <td className="px-5 py-4 whitespace-nowrap text-amber-300 font-bold">
+                          {formatCurrency(s.basePrice)}
+                          {hasDiscount && (
+                            <span className="mt-1 block text-xs font-normal text-slate-500 line-through">{formatCurrency(s.originalPrice)}</span>
+                          )}
+                        </td>
+                        <td className="px-5 py-4 whitespace-nowrap text-sm text-slate-300">
+                          {hasValidPricing ? (
+                            <>
+                              <span>{formatCurrency(commissionAmount)}</span>
+                              <span className="block text-xs text-slate-500">{commissionPercent}%</span>
+                            </>
+                          ) : '—'}
+                        </td>
+                        <td className="px-5 py-4 whitespace-nowrap text-sm text-slate-300">
+                          {provider.hasProvider ? formatCurrency(providerAmount) : '—'}
+                        </td>
+                        <td className="px-5 py-4 text-xs">
+                          <span className={`rounded-full border px-2.5 py-1 font-semibold ${
+                            provider.approved
+                              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                              : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                          }`}>{provider.status}</span>
                         </td>
                         <td className="px-5 py-4 text-xs text-slate-300">
                           <span>{archived ? 'Archived' : approvalStatus}</span>
                           {!archived && <span className="block text-slate-500">{s.moderationStatus === 'Suspended' ? 'Suspended' : s.isActive ? 'Active' : 'Inactive'}</span>}
                         </td>
-                        <td className="px-5 py-4 text-amber-400 font-bold">₹{s.basePrice}</td>
-                        <td className="px-5 py-4 text-slate-300">{s.rating > 0 && s.reviewCount > 0 ? `⭐ ${s.rating}` : '—'}</td>
+                        <td className="px-5 py-4 whitespace-nowrap text-sm text-slate-300">
+                          {s.rating > 0 && s.reviewCount > 0 ? `⭐ ${s.rating} (${s.reviewCount})` : '—'}
+                        </td>
                         <td className="px-5 py-4">
-                          <div className="flex min-w-48 flex-wrap gap-2">
+                          <div className="flex min-w-56 flex-wrap gap-2">
+                            <button type="button" onClick={() => setServiceView(s)}
+                              className="flex items-center space-x-1 rounded-lg border border-slate-500/30 bg-slate-500/10 px-3 py-1.5 text-xs font-semibold text-slate-200">
+                              <Eye size={13} /><span>View Service</span>
+                            </button>
                             {!archived && <button onClick={() => openEdit(s)} disabled={actionBusy}
                               className="flex items-center space-x-1 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all">
                               <Pencil size={13} /><span>Edit</span>
                             </button>}
                             {!archived && approvalStatus === 'Pending' && <>
-                              <button type="button" onClick={() => updateServiceStatus(s, 'approve')} disabled={actionBusy} className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 disabled:opacity-50">{actionBusy ? 'Updating...' : 'Approve'}</button>
+                              <button type="button" onClick={() => updateServiceStatus(s, 'approve')} disabled={actionBusy || !provider.approved} title={!provider.approved ? 'Approve and activate the provider account before approving this service.' : undefined} className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300 disabled:cursor-not-allowed disabled:opacity-50">{actionBusy ? 'Updating...' : 'Approve'}</button>
                               <button type="button" onClick={() => updateServiceStatus(s, 'reject')} disabled={actionBusy} className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-300 disabled:opacity-50">Reject</button>
                             </>}
                             {!archived && approvalStatus === 'Approved' && s.moderationStatus !== 'Suspended' && (
-                              <button type="button" onClick={() => updateServiceStatus(s, s.isActive ? 'deactivate' : 'activate')} disabled={actionBusy} className="rounded-lg border border-slate-500/30 bg-slate-500/10 px-3 py-1.5 text-xs font-semibold text-slate-200 disabled:opacity-50">{s.isActive ? 'Deactivate' : 'Activate'}</button>
+                              <button type="button" onClick={() => updateServiceStatus(s, s.isActive ? 'deactivate' : 'activate')} disabled={actionBusy || (!s.isActive && !provider.approved)} title={!s.isActive && !provider.approved ? 'Approve and activate the provider account before activating this service.' : undefined} className="rounded-lg border border-slate-500/30 bg-slate-500/10 px-3 py-1.5 text-xs font-semibold text-slate-200 disabled:cursor-not-allowed disabled:opacity-50">{s.isActive ? 'Deactivate' : 'Activate'}</button>
                             )}
                             {!archived && s.moderationStatus === 'Suspended' && <button type="button" onClick={() => updateServiceStatus(s, 'unsuspend')} disabled={actionBusy} className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-300 disabled:opacity-50">Unsuspend</button>}
                             {!archived && s.moderationStatus !== 'Suspended' && <button onClick={() => updateServiceStatus(s, 'suspend')}
@@ -583,7 +701,7 @@ export default function AdminDashboard() {
                         </td>
                       </tr>
                     )}) : (
-                      <tr><td colSpan="7" className="px-5 py-10 text-center text-slate-500">{serviceError ? 'Services could not be loaded.' : 'No services found'}</td></tr>
+                      <tr><td colSpan="12" className="px-5 py-10 text-center text-slate-500">No services are registered in the database.</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -592,6 +710,35 @@ export default function AdminDashboard() {
           </div>
         )}
       </div>
+
+      {serviceView && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <section role="dialog" aria-modal="true" aria-labelledby="service-view-title" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-800 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-700 p-6">
+              <h3 id="service-view-title" className="text-lg font-bold text-white">Service details</h3>
+              <button type="button" onClick={() => setServiceView(null)} aria-label="Close service details" className="text-slate-400 transition-colors hover:text-white"><X size={20} /></button>
+            </div>
+            <div className="space-y-5 p-6">
+              <ServiceThumbnail service={serviceView} className="h-52 w-full" />
+              <div>
+                <h4 className="text-xl font-bold text-white">{serviceView.name}</h4>
+                <p className="mt-1 text-sm text-amber-300">{serviceView.category}</p>
+                <p className="mt-3 whitespace-pre-wrap text-sm text-slate-300">{serviceView.description || 'No description provided.'}</p>
+              </div>
+              <dl className="grid gap-4 rounded-xl border border-slate-700 bg-slate-900/50 p-4 sm:grid-cols-2">
+                <div><dt className="text-xs uppercase tracking-wide text-slate-500">Provider</dt><dd className="mt-1 text-sm text-white">{viewedProvider.name}</dd></div>
+                <div><dt className="text-xs uppercase tracking-wide text-slate-500">Provider email</dt><dd className="mt-1 break-all text-sm text-white">{viewedProvider.email}</dd></div>
+                <div><dt className="text-xs uppercase tracking-wide text-slate-500">Provider approval</dt><dd className="mt-1 text-sm text-white">{viewedProvider.status}</dd></div>
+                <div><dt className="text-xs uppercase tracking-wide text-slate-500">Service status</dt><dd className="mt-1 text-sm text-white">{serviceView.deletedAt || serviceView.archivedAt || serviceView.isDeleted ? 'Archived' : `${serviceView.approvalStatus || 'Approved'} · ${serviceView.moderationStatus === 'Suspended' ? 'Suspended' : serviceView.isActive ? 'Active' : 'Inactive'}`}</dd></div>
+                <div><dt className="text-xs uppercase tracking-wide text-slate-500">Customer price</dt><dd className="mt-1 text-sm text-white">{formatCurrency(serviceView.basePrice)}{Number(serviceView.originalPrice) > viewedPrice && <span className="ml-2 text-slate-500 line-through">{formatCurrency(serviceView.originalPrice)}</span>}</dd></div>
+                <div><dt className="text-xs uppercase tracking-wide text-slate-500">Platform commission</dt><dd className="mt-1 text-sm text-white">{viewedPricingValid ? `${formatCurrency(viewedCommission)} (${viewedCommissionPercent}%)` : '—'}</dd></div>
+                <div><dt className="text-xs uppercase tracking-wide text-slate-500">Provider receives</dt><dd className="mt-1 text-sm text-white">{viewedProvider.hasProvider && viewedPricingValid ? formatCurrency(viewedPrice - viewedCommission) : '—'}</dd></div>
+                <div><dt className="text-xs uppercase tracking-wide text-slate-500">Rating</dt><dd className="mt-1 text-sm text-white">{serviceView.rating > 0 && serviceView.reviewCount > 0 ? `⭐ ${serviceView.rating} (${serviceView.reviewCount} reviews)` : '—'}</dd></div>
+              </dl>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* Add/Edit Modal */}
       {modal && (
