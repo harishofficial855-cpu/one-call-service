@@ -117,7 +117,7 @@ export const getProviderById = asyncHandler(async (req, res) => {
       role: 'provider',
       isActive: true,
       approvalStatus: { $nin: ['Pending', 'Rejected'] },
-      }).select('name phone approvalStatus isActive serviceCategory serviceName experience serviceLocation serviceDescription address availableTime createdAt').lean();
+      }).select('name phone approvalStatus isActive serviceCategory serviceCategoryAdminAssigned serviceName experience serviceLocation serviceDescription address availableTime createdAt').lean();
     if (!legacyUser) {
       return res.status(404).json({
         success: false,
@@ -789,7 +789,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       isActive: true,
       approvalStatus: 'Approved',
     })
-      .select('name phone approvalStatus isActive serviceCategory serviceName experience serviceLocation serviceDescription address availableTime createdAt')
+      .select('name phone approvalStatus isActive serviceCategory serviceCategoryAdminAssigned serviceName experience serviceLocation serviceDescription address availableTime createdAt')
       .sort({ createdAt: -1 })
       .lean(),
   ]);

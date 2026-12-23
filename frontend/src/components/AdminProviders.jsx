@@ -47,6 +47,13 @@ export default function AdminProviders() {
   const [evidenceNotes, setEvidenceNotes] = useState('');
   const [verificationLoading, setVerificationLoading] = useState(false);
   const [verificationMessage, setVerificationMessage] = useState('');
+  const [serviceCategories, setServiceCategories] = useState([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoriesError, setCategoriesError] = useState('');
+  const [serviceCategoryDraft, setServiceCategoryDraft] = useState('');
+  const [serviceCategorySaving, setServiceCategorySaving] = useState(false);
+  const [serviceCategoryMessage, setServiceCategoryMessage] = useState('');
+  const [serviceCategoryError, setServiceCategoryError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -70,6 +77,24 @@ export default function AdminProviders() {
     };
 
     loadProviders();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.get('/services/categories')
+      .then(({ data }) => {
+        if (!Array.isArray(data.categories)) {
+          throw new Error('The service-category response was not in the expected format.');
+        }
+        if (active) setServiceCategories(data.categories);
+      })
+      .catch((requestError) => {
+        if (active) setCategoriesError(requestError.response?.data?.message || requestError.message || 'Unable to load supported service categories.');
+      })
+      .finally(() => {
+        if (active) setCategoriesLoading(false);
+      });
     return () => { active = false; };
   }, []);
 
@@ -115,16 +140,50 @@ export default function AdminProviders() {
       setVerificationMessage('');
       return;
     }
+    const category = selectedProvider.serviceCategory;
+    setServiceCategoryDraft(serviceCategories.includes(category) ? category : '');
+    setServiceCategoryMessage('');
+    setServiceCategoryError('');
     const selected = selectedProvider.verification?.selectedServiceIds || [];
     setSelectedServiceIds(selected.map((id) => String(id)));
     setEvidenceReference('');
     setEvidenceNotes('');
     setVerificationMessage('');
-  }, [selectedProviderId]);
+  }, [selectedProviderId, serviceCategories]);
 
   const reloadProviders = async () => {
     const { data } = await api.get('/admin/providers');
     setProviders(Array.isArray(data.providers) ? data.providers : []);
+  };
+
+  const saveProviderServiceCategory = async () => {
+    if (!selectedProvider?.userId?._id) {
+      setServiceCategoryError('This provider record is missing its original account ID.');
+      return;
+    }
+    if (!serviceCategories.includes(serviceCategoryDraft)) {
+      setServiceCategoryError('Select a supported service category.');
+      return;
+    }
+
+    setServiceCategorySaving(true);
+    setServiceCategoryMessage('');
+    setServiceCategoryError('');
+    try {
+      await api.patch(`/admin/providers/${selectedProvider.userId._id}/service-category`, {
+        serviceCategory: serviceCategoryDraft,
+      });
+      setServiceCategoryMessage('Service category saved. Provider approval and account status were not changed.');
+      try {
+        await reloadProviders();
+      } catch (requestError) {
+        setServiceCategoryError(requestError.response?.data?.message || 'Category was saved, but the provider list could not be refreshed.');
+      }
+    } catch (requestError) {
+      setServiceCategoryError(requestError.response?.data?.message || 'Unable to save this provider service category.');
+    } finally {
+      setServiceCategorySaving(false);
+    }
   };
 
   const toggleServiceSelection = (serviceId) => {
@@ -333,6 +392,43 @@ export default function AdminProviders() {
             <Detail label="Registration date" value={formatDate(selectedProvider.createdAt)} />
             <Detail label="Description" value={selectedProvider.description} />
           </dl>
+          <section aria-label="Assign provider service category" className="mt-6 border-t border-slate-700 pt-5">
+            <h4 className="text-sm font-bold text-white">Provider service category</h4>
+            <p className="mt-1 text-xs text-slate-400">
+              Choose an existing supported category. Saving updates the provider category only; approval, account status, and existing works are preserved.
+            </p>
+            <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+              <label className="sr-only" htmlFor="admin-provider-service-category">Supported service category</label>
+              <select
+                id="admin-provider-service-category"
+                aria-label="Supported service category"
+                value={serviceCategoryDraft}
+                onChange={(event) => {
+                  setServiceCategoryDraft(event.target.value);
+                  setServiceCategoryMessage('');
+                  setServiceCategoryError('');
+                }}
+                disabled={categoriesLoading || Boolean(categoriesError)}
+                className="input-field min-w-0 flex-1"
+              >
+                <option value="">
+                  {categoriesLoading ? 'Loading categories…' : 'Select a supported category'}
+                </option>
+                {serviceCategories.map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+              <button
+                type="button"
+                onClick={saveProviderServiceCategory}
+                disabled={categoriesLoading || serviceCategorySaving || !serviceCategoryDraft}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {serviceCategorySaving ? 'Saving…' : 'Save category'}
+              </button>
+            </div>
+            {categoriesError && <p role="alert" className="mt-2 text-sm text-red-300">{categoriesError}</p>}
+            {serviceCategoryError && <p role="alert" className="mt-2 text-sm text-red-300">{serviceCategoryError}</p>}
+            {serviceCategoryMessage && <p role="status" className="mt-2 text-sm text-emerald-300">{serviceCategoryMessage}</p>}
+          </section>
           <section className="mt-6 border-t border-slate-700 pt-5">
             <h4 className="text-sm font-bold text-white">Manual service verification</h4>
             <p className="mt-1 text-xs text-slate-400">
@@ -409,6 +505,7 @@ export default function AdminProviders() {
           {selectedProvider.userId?._id && (
             <div className="mt-6 border-t border-slate-700 pt-5">
               <ProviderWorksManager
+                key={`${selectedProvider.userId._id}-${selectedProvider.serviceCategory || ''}`}
                 mode="admin"
                 providerUserId={String(selectedProvider.userId._id)}
                 providerName={selectedProvider.userId.name}

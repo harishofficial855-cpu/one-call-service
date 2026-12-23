@@ -192,3 +192,30 @@ test('Harish Official remains without linked service details', () => {
   assert.equal(mapped.availableTime, '');
   assert.equal(mapped.isVerified, false);
 });
+
+test('legacy provider maps an existing supported account category without service records', () => {
+  const mapped = mapLegacyProvider({
+    _id: 'provider-with-category',
+    name: 'Category Provider',
+    serviceCategory: 'House Cleaning',
+  }, []);
+
+  assert.equal(mapped.serviceCategory, 'House Cleaning');
+});
+
+test('legacy provider maps an admin-assigned category while rejecting unassigned unsupported values', () => {
+  const assigned = mapLegacyProvider({
+    _id: 'admin-assigned-provider',
+    name: 'Assigned Provider',
+    serviceCategory: 'Custom Approved Category',
+    serviceCategoryAdminAssigned: true,
+  }, []);
+  const unassigned = mapLegacyProvider({
+    _id: 'unassigned-provider',
+    name: 'Unassigned Provider',
+    serviceCategory: 'Unsupported Legacy Category',
+  }, []);
+
+  assert.equal(assigned.serviceCategory, 'Custom Approved Category');
+  assert.equal(unassigned.serviceCategory, '');
+});

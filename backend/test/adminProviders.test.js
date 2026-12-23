@@ -58,7 +58,7 @@ test('admin provider listing returns profile and legacy accounts without exposin
     name: 'Legacy Provider',
     email: 'legacy@example.test',
     phone: '9000000002',
-    serviceCategory: 'House Cleaning',
+    serviceCategory: 'Water Tank Service',
     serviceLocation: 'Hanamkonda',
     experience: '5 years',
     isActive: false,
@@ -90,6 +90,7 @@ test('admin provider listing returns profile and legacy accounts without exposin
   };
   Service.find = () => queryFor([{
     category: 'House Cleaning',
+    createdBy: legacyUser._id,
     description: 'Existing legacy description',
     experience: '5 years',
     serviceLocation: 'Hanamkonda',
@@ -128,6 +129,7 @@ test('admin provider listing returns profile and legacy accounts without exposin
     assert.equal(body.providers[0].userId.name, 'Profile Provider');
     assert.equal(body.providers[1].registrationSource, 'Legacy user registration');
     assert.equal(body.providers[1].userId.name, 'Legacy Provider');
+    assert.equal(body.providers[1].serviceCategory, 'House Cleaning');
     assert.equal(body.providers.filter((provider) => provider.userId._id === userId).length, 1);
     assert.equal(body.providers[0]._id, profile._id);
     assert.equal(body.providers[0].approvalStatus, 'Approved');

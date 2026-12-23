@@ -425,7 +425,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       .sort({ createdAt: -1 })
       .lean(),
     User.find({ role: 'provider' })
-      .select('name email phone approvalStatus rejectionReason serviceCategory serviceName experience serviceLocation serviceDescription address availableTime isActive createdAt')
+      .select('name email phone approvalStatus rejectionReason serviceCategory serviceCategoryAdminAssigned serviceName experience serviceLocation serviceDescription address availableTime isActive createdAt')
       .sort({ createdAt: -1 })
       .lean(),
     Service.find({})
@@ -457,7 +457,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
           approvalStatus: user.approvalStatus ?? null,
           isActive: user.isActive ?? null,
         },
-        []
+        exactMatches
       );
       return {
         ...mapped,

@@ -54,6 +54,7 @@ const userSchema = new mongoose.Schema(
     },
     // Provider-specific fields
     serviceCategory: { type: String },
+    serviceCategoryAdminAssigned: { type: Boolean, default: false },
     serviceName: { type: String },
     experience: { type: String },
     serviceLocation: { type: String },
