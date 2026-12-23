@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Instagram, Mail, MapPin, Phone } from 'lucide-react';
 
 export default function Contact() {
   const [formData, setFormData] = useState({ name: '', phone: '', email: '', subject: '', message: '' });
@@ -43,8 +44,16 @@ export default function Contact() {
             <div className="card-shadow p-6">
               <Mail className="w-8 h-8 text-amber-400 mb-3" />
               <h3 className="text-white font-bold text-lg mb-2">Email</h3>
-              <a href="mailto:harishoffical855@gmail.com" className="text-amber-400 hover:text-amber-300 transition-colors break-all">
-                harishoffical855@gmail.com
+              <a href="mailto:onecallservice58@gmail.com" className="text-amber-400 hover:text-amber-300 transition-colors break-all">
+                onecallservice58@gmail.com
+              </a>
+            </div>
+
+            <div className="card-shadow p-6">
+              <Instagram className="w-8 h-8 text-amber-400 mb-3" />
+              <h3 className="text-white font-bold text-lg mb-2">Instagram</h3>
+              <a href="https://www.instagram.com/onecallservice_/" target="_blank" rel="noreferrer" className="text-amber-400 hover:text-amber-300 transition-colors">
+                @onecallservice_
               </a>
             </div>
 

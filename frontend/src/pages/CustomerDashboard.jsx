@@ -140,6 +140,19 @@ export default function CustomerDashboard() {
               <h3 className="font-bold">Browse Services</h3>
               <p className="text-sm text-gray-600">Explore available services</p>
             </Link>
+            <Link
+              to="/memberships"
+              className="card-shadow p-6 hover:shadow-lg transition md:col-span-2"
+            >
+              <p className="text-2xl mb-2">👑</p>
+              <h3 className="font-bold">Membership plans</h3>
+              <p className="text-sm text-gray-600">Review eligible discounts and membership validity</p>
+            </Link>
+            <Link to="/complaints" className="card-shadow p-6 hover:shadow-lg transition md:col-span-2">
+              <p className="text-2xl mb-2">🛟</p>
+              <h3 className="font-bold">Support and complaints</h3>
+              <p className="text-sm text-gray-600">Submit an issue or follow its resolution</p>
+            </Link>
           </div>
 
           {/* Bookings */}

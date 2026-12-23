@@ -1,10 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
 import Notification from '../models/Notification.js';
 import Provider from '../models/Provider.js';
+import ProviderAvailability from '../models/ProviderAvailability.js';
+import ProviderBlockedSlot from '../models/ProviderBlockedSlot.js';
+import ProviderSlotLock from '../models/ProviderSlotLock.js';
 import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
 import Service from '../models/Service.js';
+import ServiceCategory from '../models/ServiceCategory.js';
+import Subscription from '../models/Subscription.js';
 import User from '../models/User.js';
 import { createBooking } from '../controllers/bookingController.js';
 
@@ -19,9 +25,15 @@ const invoke = (handler, req) => new Promise((resolve, reject) => {
 
 test('work booking uses the saved price and sends the request only to its provider', async (t) => {
   const originals = [
+    [mongoose, 'startSession', mongoose.startSession],
     [Service, 'findOne', Service.findOne],
+    [ServiceCategory, 'exists', ServiceCategory.exists],
     [ProviderServiceVerification, 'find', ProviderServiceVerification.find],
     [Provider, 'find', Provider.find],
+    [ProviderAvailability, 'findOne', ProviderAvailability.findOne],
+    [ProviderBlockedSlot, 'exists', ProviderBlockedSlot.exists],
+    [ProviderSlotLock, 'exists', ProviderSlotLock.exists],
+    [Subscription, 'findOne', Subscription.findOne],
     [User, 'exists', User.exists],
     [Booking, 'distinct', Booking.distinct],
     [Booking, 'exists', Booking.exists],
@@ -34,6 +46,10 @@ test('work booking uses the saved price and sends the request only to its provid
   const providerProfileId = '507f1f77bcf86cd799439012';
   const customerId = '507f1f77bcf86cd799439013';
   const serviceId = '507f1f77bcf86cd799439014';
+  mongoose.startSession = async () => ({
+    withTransaction: async (callback) => callback(),
+    endSession: async () => {},
+  });
   const provider = { _id: providerProfileId, userId: providerUserId };
   const work = {
     _id: serviceId,
@@ -44,14 +60,46 @@ test('work booking uses the saved price and sends the request only to its provid
     isActive: true,
   };
   Service.findOne = async (filter) => {
-    assert.deepEqual(filter, { _id: serviceId, isActive: true });
+    assert.deepEqual(filter, {
+      _id: serviceId,
+      isActive: true,
+      isDeleted: { $ne: true },
+      archivedAt: null,
+      deletedAt: null,
+      moderationStatus: { $ne: 'Suspended' },
+      $and: [{
+        $or: [
+          { approvalStatus: 'Approved' },
+          { approvalStatus: null },
+          { approvalStatus: { $exists: false } },
+        ],
+      }],
+    });
     return work;
   };
+  ServiceCategory.exists = async () => false;
   Provider.find = (filter) => ({
     select: async () => {
       if (filter.serviceCategory) return [provider];
       return [{ userId: providerUserId }];
     },
+  });
+  ProviderAvailability.findOne = () => ({
+    lean: async () => ({
+      durationMinutes: 60,
+      slotIntervalMinutes: 30,
+      temporarilyDisabled: false,
+      schedule: Object.fromEntries(
+        ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+          .map((day) => [day, { available: true, start: '09:00', end: '18:00', breaks: [] }])
+      ),
+    }),
+  });
+  ProviderBlockedSlot.exists = async () => false;
+  ProviderSlotLock.exists = async () => false;
+  Subscription.findOne = () => ({
+    sort() { return this; },
+    then(resolve, reject) { return Promise.resolve(null).then(resolve, reject); },
   });
   User.exists = async (filter) => {
     assert.deepEqual(filter, {

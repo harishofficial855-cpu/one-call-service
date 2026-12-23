@@ -24,7 +24,8 @@ const providerSchema = new mongoose.Schema(
     },
     serviceCategory: {
       type: String,
-      enum: PROVIDER_SERVICE_CATEGORIES,
+      trim: true,
+      maxlength: 80,
       required: true,
     },
     experience: String,
@@ -74,12 +75,15 @@ const providerSchema = new mongoose.Schema(
       accountNumber: String,
       ifsc: String,
       accountHolderName: String,
+      upiVpa: String,
     },
     documents: {
       identity: String,
       aadhar: String,
       pan: String,
       license: String,
+      passport: String,
+      voterId: String,
     },
     createdAt: {
       type: Date,

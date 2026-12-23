@@ -2,6 +2,7 @@ import Payment from '../models/Payment.js';
 import Booking from '../models/Booking.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import mongoose from 'mongoose';
+import Commission from '../models/Commission.js';
 
 export const createPayment = asyncHandler(async (req, res) => {
   const { bookingId, paymentMethod = 'Cash on Service' } = req.body || {};
@@ -80,12 +81,7 @@ export const getMyPayments = asyncHandler(async (req, res) => {
 export const getAllPayments = asyncHandler(async (req, res) => {
   const { status } = req.query;
 
-  let filter = {};
-
-  if (status) {
-    filter.status = status;
-  }
-
+  const filter = status ? { status } : {};
   const payments = await Payment.find(filter)
     .populate('customerId', 'name email')
     .populate('bookingId', 'bookingId serviceName amount')
@@ -103,7 +99,6 @@ export const updatePaymentStatus = asyncHandler(async (req, res) => {
   const { status } = req.body;
 
   const validStatuses = ['Pending', 'Paid', 'Failed', 'Refunded'];
-
   if (!validStatuses.includes(status)) {
     return res.status(400).json({
       success: false,
@@ -131,11 +126,14 @@ export const updatePaymentStatus = asyncHandler(async (req, res) => {
     { returnDocument: 'after' }
   );
 
-  // Update booking payment status
   const booking = await Booking.findById(payment.bookingId);
   if (booking) {
     booking.paymentStatus = status;
     await booking.save();
+    await Commission.updateOne(
+      { bookingId: booking._id },
+      { $set: { paymentStatus: status === 'Paid' ? 'Paid' : status === 'Refunded' ? 'Refunded' : 'Pending' } }
+    );
   }
 
   res.status(200).json({

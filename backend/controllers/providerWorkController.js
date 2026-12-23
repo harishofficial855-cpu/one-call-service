@@ -3,6 +3,7 @@ import Provider from '../models/Provider.js';
 import Service, { SERVICE_CATEGORIES } from '../models/Service.js';
 import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
 import User from '../models/User.js';
+import ServiceCategory from '../models/ServiceCategory.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 
 const WORK_FIELDS = 'name category description basePrice image estimatedTime isActive isDeleted archivedAt createdBy providerName phone experience serviceLocation address availableTime profilePhoto createdAt updatedAt';
@@ -15,7 +16,10 @@ const getProviderOwner = async (providerUserId) => {
   const profile = await Provider.findOne({ userId: user._id })
     .select('serviceCategory experience location serviceLocations isActive isVerified');
   const category = profile?.serviceCategory || user.serviceCategory;
-  if (!SERVICE_CATEGORIES.includes(category)) {
+  const isDynamicCategory = category && !SERVICE_CATEGORIES.includes(category)
+    ? await ServiceCategory.exists({ name: category, isActive: true })
+    : false;
+  if (!SERVICE_CATEGORIES.includes(category) && !isDynamicCategory) {
     return { error: 'This provider must have a supported service category before works can be added.' };
   }
   return { user, profile, category };

@@ -186,10 +186,19 @@ schemas. If a database already contains duplicate active customer slots,
 reserved provider slots, or multiple reviews per booking, resolve those records
 before enabling the new indexes.
 
-Online payments for customer service bookings are intentionally unavailable
-until a separate verified payment provider flow is configured. Cash on Service
-remains pending until an administrator records collection; client requests
-cannot mark a booking paid.
+Service bookings currently use Cash on Service; online checkout is unavailable.
+Cash payments remain pending until an authorized administrator records
+collection. Free membership plans can be activated, while paid membership
+checkout is unavailable. Inspection-priced services allow the assigned provider
+to send a quotation that the customer can accept or reject. Membership plans and
+discounts are managed in the admin dashboard and are applied during booking
+creation with an atomic usage counter. Pending booking requests expire after
+`BOOKING_REQUEST_EXPIRY_MINUTES` (default 30), and appointment reminders are
+persisted before notification delivery.
+
+Booking and membership persistence use MongoDB transactions where needed; run
+the application against an Atlas replica set (or an equivalent transaction-
+capable MongoDB deployment). Client requests cannot mark a booking paid.
 
 ## 📱 Features Implemented
 
@@ -272,13 +281,14 @@ generic to reduce account enumeration. Passwords must be 12–128 characters. Do
 not log or share reset codes, passwords, or database credential records.
 
 To test locally, run the backend with a reachable MongoDB database and valid
-SMTP settings, then run the frontend with `VITE_API_URL=http://localhost:5000/api`.
+Resend SDK settings, then run the frontend with `VITE_API_URL=http://localhost:5000/api`.
 Open `http://localhost:5173/admin`, select **Forgot Password?**, request a code
 for `ADMIN_EMAIL`, and complete the email/code/new-password form. Verify that
 the new password signs in and the previous password no longer does. Also check
 that a wrong code is rejected and five failed code attempts invalidate that
-code. On Render, set the SMTP variables only in the backend environment and
-redeploy; on Vercel, keep only frontend variables such as `VITE_API_URL`.
+code. On Render, set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` only in the backend
+environment and redeploy; on Vercel, keep only frontend variables such as
+`VITE_API_URL`.
 Confirm actual message delivery using the configured provider before relying
 on password reset in production.
 
@@ -480,10 +490,9 @@ them.
    `ADMIN_EMAIL`, `ADMIN_PASSWORD_HASH`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL`,
    `FRONTEND_URL=https://one-call-service-d3r2.vercel.app` (the exact Vercel
    production origin), optional `FRONTEND_URLS` (comma-separated approved
-   preview origins), and
-   `NODE_ENV=production` in the Render environment. Use your mail provider's
-   approved SMTP credentials; never use a personal account password where an
-   app password or service credential is supported.
+   preview origins),    and
+   `NODE_ENV=production` in the Render environment. Use the Resend API key and
+   a sender address on a verified domain; never use a personal account password.
    Do not run the destructive seed script against production.
 3. Deploy and verify `GET /api/health`, then visit `/admin` and verify the
    admin login and analytics report. To verify email reset, request a code
@@ -525,18 +534,19 @@ the backend service and include this collection in secure backups.
 - `PUT /api/auth/change-password` - Change password
 - `POST /api/auth/provider/phone-otp/request` - Send provider registration OTP through MSG91
 - `POST /api/auth/provider/phone-otp/verify` - Verify OTP and issue a one-use registration token
-- `POST /api/auth/provider/register` - Submit a multipart provider application
+- `POST /api/auth/provider/register` - Submit a multipart provider application for admin review; no registration payment is required
 
 ### Services
-- `GET /api/services` - Get all services
-- `GET /api/services/:id` - Get service details
-- `POST /api/services` - Create service (admin)
-- `PUT /api/services/:id` - Update service (admin)
-- `DELETE /api/services/:id` - Archive service (admin)
-- `GET /api/providers/my/works` and `POST /api/providers/my/works` - List/add works owned by the signed-in approved provider
-- `PUT /api/providers/my/works/:workId` and `DELETE /api/providers/my/works/:workId` - Update/archive the signed-in provider's own work
-- `GET /api/admin/providers/:providerUserId/works` - List a provider's works (admin)
-- `POST`, `PUT`, and `DELETE /api/admin/providers/:providerUserId/works[/:workId]` - Admin work management
+- `GET /api/services` and `GET /api/services/:id` - Get approved, active services
+- `GET /api/services/provider` - List the authenticated provider's services
+- `POST /api/services` - Submit a provider-owned service for admin approval
+- `PUT /api/services/provider/:id` - Update an owned service; changes require reapproval
+- `PATCH /api/services/provider/:id/status` - Activate or deactivate an approved owned service
+- `GET /api/admin/services` - List all services and provider ownership (active admin)
+- `POST /api/admin/services` - Create an admin-managed service
+- `PUT /api/admin/services/:id` - Update service details (active admin)
+- `PATCH /api/admin/services/:id/status` - Approve, reject, activate, deactivate, suspend, or unsuspend
+- `DELETE /api/admin/services/:id` - Audited archive; preserves service and provider records
 
 ### Bookings
 - `POST /api/bookings` - Create new booking

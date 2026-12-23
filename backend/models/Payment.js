@@ -34,6 +34,7 @@ const paymentSchema = new mongoose.Schema(
     razorpayOrderId: String,
     razorpayPaymentId: String,
     razorpaySignature: String,
+    paidAt: Date,
     paymentDate: Date,
     refundDate: Date,
     refundAmount: {
@@ -51,6 +52,11 @@ const paymentSchema = new mongoose.Schema(
     },
   },
   { timestamps: true }
+);
+
+paymentSchema.index(
+  { bookingId: 1, paymentMethod: 1 },
+  { unique: true, partialFilterExpression: { paymentMethod: 'Online Payment' }, name: 'one_online_payment_per_booking' }
 );
 
 export default mongoose.model('Payment', paymentSchema);
