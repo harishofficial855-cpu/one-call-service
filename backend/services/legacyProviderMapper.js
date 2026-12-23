@@ -1,3 +1,5 @@
+import { SERVICE_CATEGORIES } from '../models/Service.js';
+
 export const findLegacyService = (user, services) => {
   const userId = user._id?.toString();
   if (userId) {
@@ -57,7 +59,9 @@ export const mapLegacyProvider = (user, services) => {
     : exactMatches.length > 1
       ? 'ambiguous-exact-id'
       : 'unresolved';
-  const serviceCategory = service?.category || '';
+  const userCategory = typeof user.serviceCategory === 'string' ? user.serviceCategory.trim() : '';
+  const trustedUserCategory = user.serviceCategoryAdminAssigned === true || SERVICE_CATEGORIES.includes(userCategory);
+  const serviceCategory = service?.category || (trustedUserCategory ? userCategory : '');
   const experience = service?.experience || '';
   const description = service?.description || '';
   const location = service?.serviceLocation || service?.address || '';

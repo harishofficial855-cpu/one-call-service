@@ -23,7 +23,11 @@ import {
   getLeadAiSummary,
   getLeadEventDetails,
 } from '../controllers/trackingController.js';
-import { getRegistrations, updateRegistrationStatus } from '../controllers/adminRegistrationController.js';
+import {
+  getRegistrations,
+  updateProviderServiceCategory,
+  updateRegistrationStatus,
+} from '../controllers/adminRegistrationController.js';
 import { trackingRateLimit } from '../middleware/trackingRateLimit.js';
 import { activeAdminMiddleware } from '../middleware/activeAdmin.js';
 import { getAdminProviderUpload } from '../controllers/providerUploadController.js';
@@ -81,6 +85,7 @@ router.get('/customers', authMiddleware, roleMiddleware('admin'), getAllCustomer
 router.get('/customers/:id', authMiddleware, roleMiddleware('admin'), getCustomerById);
 router.get('/providers', authMiddleware, roleMiddleware('admin'), getAllProviders);
 router.put('/providers/:id/verify', authMiddleware, roleMiddleware('admin'), verifyProvider);
+router.patch('/providers/:providerUserId/service-category', authMiddleware, roleMiddleware('admin'), activeAdminMiddleware, updateProviderServiceCategory);
 router.get('/registrations', authMiddleware, roleMiddleware('admin'), getRegistrations);
 router.patch('/registrations/:role/:id', authMiddleware, roleMiddleware('admin'), updateRegistrationStatus);
 router.get('/provider-uploads/:id', authMiddleware, roleMiddleware('admin'), activeAdminMiddleware, getAdminProviderUpload);

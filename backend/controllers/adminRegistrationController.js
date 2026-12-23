@@ -2,9 +2,12 @@ import mongoose from 'mongoose';
 import Doctor from '../models/Doctor.js';
 import Hospital from '../models/Hospital.js';
 import Provider from '../models/Provider.js';
-import Service from '../models/Service.js';
+import Service, { SERVICE_CATEGORIES } from '../models/Service.js';
 import User from '../models/User.js';
+import ServiceCategory from '../models/ServiceCategory.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
+import { hasOnlyAllowedFields } from '../utils/requestValidation.js';
+import { publicServiceFilter } from '../services/serviceVisibility.js';
 
 const REGISTRATION_ROLES = ['customer', 'provider', 'hospital', 'doctor'];
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -161,4 +164,79 @@ export const updateRegistrationStatus = asyncHandler(async (req, res) => {
     status: active ? approvalStatus : 'Suspended',
     verificationStatus: doctor.verificationStatus,
   });
+});
+
+export const updateProviderServiceCategory = asyncHandler(async (req, res) => {
+  const { providerUserId } = req.params;
+  if (!mongoose.isValidObjectId(providerUserId)) {
+    return res.status(400).json({ success: false, message: 'Select a valid provider account.' });
+  }
+  if (!hasOnlyAllowedFields(req.body, ['serviceCategory'])) {
+    return res.status(400).json({ success: false, message: 'Only a service category can be updated.' });
+  }
+  if (typeof req.body.serviceCategory !== 'string') {
+    return res.status(400).json({ success: false, message: 'Select a supported service category.' });
+  }
+  const serviceCategory = req.body.serviceCategory.trim();
+  if (!serviceCategory || serviceCategory.length > 80) {
+    return res.status(400).json({ success: false, message: 'Select a supported service category.' });
+  }
+
+  const session = await mongoose.startSession();
+  let outcome;
+  try {
+    await session.withTransaction(async () => {
+      let isSupportedCategory = SERVICE_CATEGORIES.includes(serviceCategory);
+      if (!isSupportedCategory) {
+        const storedCategory = await ServiceCategory.findOne({ name: serviceCategory })
+          .select('isActive')
+          .session(session);
+        isSupportedCategory = storedCategory
+          ? storedCategory.isActive === true
+          : Boolean(await Service.exists(publicServiceFilter({ category: serviceCategory })).session(session));
+      }
+      if (!isSupportedCategory) {
+        outcome = {
+          status: 400,
+          body: { success: false, message: 'Select an active, supported service category.' },
+        };
+        return;
+      }
+
+      const provider = await User.findOneAndUpdate(
+        { _id: providerUserId, role: 'provider' },
+        { $set: { serviceCategory, serviceCategoryAdminAssigned: true } },
+        { returnDocument: 'after', runValidators: true, session }
+      ).select('serviceCategory approvalStatus isActive');
+      if (!provider) {
+        outcome = {
+          status: 404,
+          body: { success: false, message: 'Provider account not found.' },
+        };
+        return;
+      }
+
+      await Provider.updateMany(
+        { userId: provider._id },
+        { $set: { serviceCategory } },
+        { runValidators: true, session }
+      );
+      outcome = {
+        status: 200,
+        body: {
+          success: true,
+          message: 'Provider service category saved.',
+          provider: {
+            serviceCategory: provider.serviceCategory,
+            approvalStatus: provider.approvalStatus,
+            isActive: provider.isActive,
+          },
+        },
+      };
+    });
+  } finally {
+    await session.endSession();
+  }
+  if (!outcome) throw new Error('Provider service category update completed without a result.');
+  return res.status(outcome.status).json(outcome.body);
 });
