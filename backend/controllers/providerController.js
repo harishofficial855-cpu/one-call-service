@@ -14,7 +14,10 @@ import Commission from '../models/Commission.js';
 import { findEligibleProviders } from '../services/bookingEligibility.js';
 import ProviderSlotLock from '../models/ProviderSlotLock.js';
 import ServiceCategory from '../models/ServiceCategory.js';
-import { publicServiceFilter } from '../services/serviceVisibility.js';
+import {
+  publicServiceFilter,
+  verifiedPublishedServiceFilter,
+} from '../services/serviceVisibility.js';
 
 export const createProviderProfile = asyncHandler(async (req, res) => {
   const {
@@ -130,8 +133,10 @@ export const getProviderById = asyncHandler(async (req, res) => {
     }).lean();
     let publishedServices = [];
     if (verification?.selectedServiceIds?.length) {
-      publishedServices = await Service.find(publicServiceFilter({
+      publishedServices = await Service.find(verifiedPublishedServiceFilter({
         _id: { $in: verification.selectedServiceIds },
+        createdBy: { $in: [legacyUser._id, null] },
+        basePrice: { $gt: 0 },
       })).select('category description experience serviceLocation address availableTime providerName phone createdBy').lean();
     }
     const legacyProvider = mapLegacyProvider(legacyUser, publishedServices);
@@ -850,7 +855,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
         .lean()
       : [],
     publishedServiceIds.length
-      ? Service.find(publicServiceFilter({
+      ? Service.find(verifiedPublishedServiceFilter({
         _id: { $in: publishedServiceIds },
         basePrice: { $gt: 0 },
       })).select('name category description basePrice image estimatedTime serviceLocation availableTime address experience createdBy').lean()

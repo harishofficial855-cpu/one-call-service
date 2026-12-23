@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
 import ProviderServiceVerificationAudit from '../models/ProviderServiceVerificationAudit.js';
+import Service from '../models/Service.js';
 import {
   validateVerificationServiceIds,
   approveVerification,
@@ -29,9 +30,8 @@ test('verification audit schema is append-only', () => {
 });
 
 test('verification service rejects duplicate and missing service selections', async () => {
-  const originalFind = (await import('../models/Service.js')).default.find;
+  const originalFind = Service.find;
   const originalIsValidObjectId = mongoose.isValidObjectId;
-  const Service = (await import('../models/Service.js')).default;
   mongoose.isValidObjectId = () => true;
   Service.find = () => ({
     lean: async () => [{
@@ -51,6 +51,187 @@ test('verification service rejects duplicate and missing service selections', as
     Service.find = originalFind;
     mongoose.isValidObjectId = originalIsValidObjectId;
   }
+});
+
+test('provider-owned pending registration service can be selected without changing its approval state', async () => {
+  const originalFind = Service.find;
+  const providerId = new mongoose.Types.ObjectId();
+  const serviceId = new mongoose.Types.ObjectId();
+  Service.find = () => ({
+    lean: async () => [{
+      _id: serviceId,
+      createdBy: providerId,
+      isActive: false,
+      approvalStatus: 'Pending',
+      basePrice: 0,
+    }],
+  });
+  try {
+    const result = await validateVerificationServiceIds(providerId, [serviceId.toString()]);
+    assert.deepEqual(result.uniqueIds, [serviceId.toString()]);
+    assert.equal(result.manualEvidenceRequired, false);
+    assert.equal(result.services[0].approvalStatus, 'Pending');
+    assert.equal(result.services[0].isActive, false);
+  } finally {
+    Service.find = originalFind;
+  }
+});
+
+test('manual mapping accepts only publicly available services and requires evidence', async () => {
+  const originalFind = Service.find;
+  const providerId = new mongoose.Types.ObjectId();
+  const serviceId = new mongoose.Types.ObjectId();
+  let service = {
+    _id: serviceId,
+    createdBy: null,
+    isActive: true,
+    approvalStatus: 'Approved',
+  };
+  Service.find = () => ({ lean: async () => [service] });
+  try {
+    const result = await validateVerificationServiceIds(providerId, [serviceId.toString()]);
+    assert.equal(result.manualEvidenceRequired, true);
+
+    service = { ...service, isActive: false, approvalStatus: 'Pending' };
+    await assert.rejects(
+      validateVerificationServiceIds(providerId, [serviceId.toString()]),
+      /must already be public/
+    );
+  } finally {
+    Service.find = originalFind;
+  }
+});
+
+test('verification cannot map a service owned by another provider', async () => {
+  const originalFind = Service.find;
+  const providerId = new mongoose.Types.ObjectId();
+  const serviceId = new mongoose.Types.ObjectId();
+  Service.find = () => ({
+    lean: async () => [{
+      _id: serviceId,
+      createdBy: new mongoose.Types.ObjectId(),
+      isActive: true,
+      approvalStatus: 'Approved',
+    }],
+  });
+  try {
+    await assert.rejects(
+      validateVerificationServiceIds(providerId, [serviceId.toString()]),
+      /owned by another provider/
+    );
+  } finally {
+    Service.find = originalFind;
+  }
+});
+
+const runVerificationAction = async ({ action, currentStatus, publicationStatus, revision = 1 }) => {
+  const originals = {
+    startSession: mongoose.startSession,
+    verificationFindOne: ProviderServiceVerification.findOne,
+    verificationFindOneAndUpdate: ProviderServiceVerification.findOneAndUpdate,
+    auditCreate: ProviderServiceVerificationAudit.create,
+    serviceFind: Service.find,
+  };
+  const providerUserId = new mongoose.Types.ObjectId();
+  const verificationId = new mongoose.Types.ObjectId();
+  const serviceId = new mongoose.Types.ObjectId();
+  const verification = {
+    _id: verificationId,
+    providerUserId,
+    revision,
+    status: currentStatus,
+    publicationStatus,
+    selectedServiceIds: [serviceId],
+    evidenceReference: 'existing-ref',
+    evidenceNotes: 'existing notes',
+  };
+  let savedUpdate;
+  let auditEvent;
+  mongoose.startSession = async () => ({
+    async withTransaction(callback) { await callback(); },
+    async endSession() {},
+  });
+  ProviderServiceVerification.findOne = () => ({
+    session: async () => verification,
+  });
+  ProviderServiceVerification.findOneAndUpdate = async (_filter, update) => {
+    savedUpdate = update.$set;
+    return { ...verification, ...update.$set };
+  };
+  ProviderServiceVerificationAudit.create = async (records) => {
+    auditEvent = records[0];
+  };
+  Service.find = () => ({
+    session() { return this; },
+    lean: async () => [{
+      _id: serviceId,
+      createdBy: providerUserId,
+      isActive: false,
+      approvalStatus: 'Pending',
+    }],
+  });
+
+  try {
+    const result = await action({
+      verificationId: verificationId.toString(),
+      providerUserId: providerUserId.toString(),
+      revision,
+      evidenceType: 'registration_record',
+      evidenceReference: 'admin-reviewed-existing-registration',
+      evidenceNotes: 'Original registration details checked',
+      selectedServiceIds: [serviceId.toString()],
+      adminId: 'admin-test-id',
+    });
+    return { result, savedUpdate, auditEvent };
+  } finally {
+    mongoose.startSession = originals.startSession;
+    ProviderServiceVerification.findOne = originals.verificationFindOne;
+    ProviderServiceVerification.findOneAndUpdate = originals.verificationFindOneAndUpdate;
+    ProviderServiceVerificationAudit.create = originals.auditCreate;
+    Service.find = originals.serviceFind;
+  }
+};
+
+test('approval publishes the selected provider-owned service and saves evidence', async () => {
+  const { result, savedUpdate, auditEvent } = await runVerificationAction({
+    action: approveVerification,
+    currentStatus: 'draft',
+    publicationStatus: 'draft',
+  });
+  assert.equal(result.status, 'approved');
+  assert.equal(result.publicationStatus, 'published');
+  assert.equal(savedUpdate.evidenceType, 'registration_record');
+  assert.equal(savedUpdate.evidenceReference, 'admin-reviewed-existing-registration');
+  assert.equal(savedUpdate.evidenceNotes, 'Original registration details checked');
+  assert.equal(auditEvent.action, 'approved');
+});
+
+test('rejection retains an unpublished state and saves its evidence', async () => {
+  const { result, savedUpdate, auditEvent } = await runVerificationAction({
+    action: rejectVerification,
+    currentStatus: 'draft',
+    publicationStatus: 'draft',
+  });
+  assert.equal(result.status, 'rejected');
+  assert.equal(result.publicationStatus, 'draft');
+  assert.equal(savedUpdate.evidenceType, 'registration_record');
+  assert.equal(savedUpdate.evidenceReference, 'admin-reviewed-existing-registration');
+  assert.equal(savedUpdate.evidenceNotes, 'Original registration details checked');
+  assert.equal(auditEvent.action, 'rejected');
+});
+
+test('revocation removes publication while retaining recorded evidence', async () => {
+  const { result, savedUpdate, auditEvent } = await runVerificationAction({
+    action: revokeVerification,
+    currentStatus: 'approved',
+    publicationStatus: 'published',
+  });
+  assert.equal(result.status, 'revoked');
+  assert.equal(result.publicationStatus, 'revoked');
+  assert.equal(savedUpdate.evidenceType, 'registration_record');
+  assert.equal(savedUpdate.evidenceReference, 'admin-reviewed-existing-registration');
+  assert.equal(savedUpdate.evidenceNotes, 'Original registration details checked');
+  assert.equal(auditEvent.action, 'revoked');
 });
 
 test('concurrent approval conflict requires a matching revision', async () => {

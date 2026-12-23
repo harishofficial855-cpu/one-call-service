@@ -17,6 +17,14 @@ export const publicServiceFilter = (filter = {}) => ({
   ],
 });
 
+export const verifiedPublishedServiceFilter = (filter = {}) => ({
+  ...filter,
+  isDeleted: { $ne: true },
+  archivedAt: null,
+  deletedAt: null,
+  moderationStatus: { $ne: 'Suspended' },
+});
+
 export const toPublicService = (service) => {
   const {
     createdBy,

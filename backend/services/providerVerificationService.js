@@ -5,7 +5,6 @@ import ProviderServiceVerificationAudit from '../models/ProviderServiceVerificat
 import Provider from '../models/Provider.js';
 import Service from '../models/Service.js';
 import User from '../models/User.js';
-import { publicServiceFilter } from './serviceVisibility.js';
 
 export const hashEvidence = (value) => {
   if (typeof value !== 'string' || !value.trim()) return '';
@@ -23,18 +22,35 @@ export const validateVerificationServiceIds = async (providerUserId, selectedSer
   if (uniqueIds.length !== selectedServiceIds.length) {
     throw new Error('Duplicate service selections are not allowed.');
   }
-  const query = Service.find(publicServiceFilter({
+  const query = Service.find({
     _id: { $in: uniqueIds },
-  }));
+    isDeleted: { $ne: true },
+    archivedAt: null,
+    deletedAt: null,
+    moderationStatus: { $ne: 'Suspended' },
+  });
   if (session) query.session(session);
   const services = await query.lean();
   if (services.length !== uniqueIds.length) {
     throw new Error('One or more selected services are unavailable.');
   }
-  const exactMatches = services.filter(
-    (service) => service.createdBy?.toString() === providerUserId.toString()
+  if (services.some((service) => (
+    service.createdBy &&
+    service.createdBy.toString() !== providerUserId.toString()
+  ))) {
+    throw new Error('A service owned by another provider cannot be mapped.');
+  }
+  const manuallyMappedServices = services.filter(
+    (service) => service.createdBy?.toString() !== providerUserId.toString()
   );
-  const manualEvidenceRequired = exactMatches.length === 0;
+  const publicManualService = (service) => (
+    service.isActive === true &&
+    (!service.approvalStatus || service.approvalStatus === 'Approved')
+  );
+  if (manuallyMappedServices.some((service) => !publicManualService(service))) {
+    throw new Error('Manually mapped services must already be public. Provider-owned pending services can be verified directly.');
+  }
+  const manualEvidenceRequired = manuallyMappedServices.length > 0;
   return { uniqueIds, services, manualEvidenceRequired };
 };
 
@@ -59,6 +75,12 @@ export const createVerificationDraft = async ({
     : null;
   if (providerProfileId && !providerProfile) {
     throw new Error('Provider profile was not found.');
+  }
+  if (
+    providerProfile &&
+    providerProfile.userId?.toString() !== providerUserId.toString()
+  ) {
+    throw new Error('Provider profile does not belong to the selected provider account.');
   }
 
   const { uniqueIds, manualEvidenceRequired } = await validateVerificationServiceIds(
@@ -219,6 +241,7 @@ export const rejectVerification = async ({
   verificationId,
   providerUserId,
   revision,
+  evidenceType,
   evidenceReference,
   evidenceNotes,
   adminId,
@@ -251,6 +274,7 @@ export const rejectVerification = async ({
             approvedAt: null,
             revokedByAdminId: null,
             revokedAt: null,
+            evidenceType: evidenceType || verification.evidenceType || 'provider_confirmation',
             evidenceReference: evidenceReference?.trim() || '',
             evidenceReferenceHash: hashEvidence(evidenceReference),
             evidenceNotes: evidenceNotes?.trim() || '',
@@ -292,6 +316,7 @@ export const revokeVerification = async ({
   verificationId,
   providerUserId,
   revision,
+  evidenceType,
   evidenceReference,
   evidenceNotes,
   adminId,
@@ -328,6 +353,7 @@ export const revokeVerification = async ({
             revokedAt: new Date(),
             approvedByAdminId: null,
             approvedAt: null,
+            evidenceType: evidenceType || verification.evidenceType || 'provider_confirmation',
             evidenceReference: evidenceReference?.trim() || verification.evidenceReference || '',
             evidenceReferenceHash: hashEvidence(evidenceReference || verification.evidenceReference),
             evidenceNotes: evidenceNotes?.trim() || verification.evidenceNotes || '',
