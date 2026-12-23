@@ -18,7 +18,9 @@ export default function ProviderContactButtons({
 
   const buttonSize = size === 'compact'
     ? 'rounded-lg px-3 py-2 text-sm'
-    : 'rounded-xl px-4 py-2.5 text-sm';
+    : size === 'tiny'
+      ? 'w-full justify-center rounded-lg px-1.5 py-2 text-[10px]'
+      : 'rounded-xl px-4 py-2.5 text-sm';
   const containerClass = className || (size === 'compact'
     ? 'flex flex-wrap gap-2'
     : 'mt-6 flex flex-wrap gap-3');

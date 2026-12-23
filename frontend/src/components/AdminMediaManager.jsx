@@ -19,17 +19,28 @@ export default function AdminMediaManager() {
   const [serviceId, setServiceId] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [previewUrl, setPreviewUrl] = useState('');
 
   const load = async () => {
     const [{ data }, servicesResponse] = await Promise.all([
       api.get('/media/admin'),
-      api.get('/services'),
+      api.get('/admin/services'),
     ]);
     setMedia(data.media || []);
     setServices(servicesResponse.data.services || []);
   };
 
   useEffect(() => { load().catch(() => setError('Unable to load media.')); }, []);
+
+  useEffect(() => {
+    if (!file || kind !== 'service-image') {
+      setPreviewUrl('');
+      return undefined;
+    }
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file, kind]);
 
   const upload = async (event) => {
     event.preventDefault();
@@ -47,7 +58,10 @@ export default function AdminMediaManager() {
     form.append('consentConfirmed', consent ? 'true' : 'false');
     if (serviceId) form.append('serviceId', serviceId);
     try {
-      await api.post(`/media/admin/upload/${kind}`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      const { data } = await api.post(`/media/admin/upload/${kind}`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
+      if (kind === 'service-image' && serviceId) {
+        await api.put(`/admin/services/${serviceId}`, { image: data.media.url });
+      }
       setFile(null);
       setTitle('');
       setCustomerName('');
@@ -92,7 +106,7 @@ export default function AdminMediaManager() {
           </div>
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">File (MP4 or image)</label>
-            <input type="file" accept={kind === 'service-image' ? 'image/*' : 'video/mp4'} onChange={(event) => setFile(event.target.files?.[0] || null)} className="input-field" required />
+            <input type="file" accept={kind === 'service-image' ? 'image/jpeg,image/png,image/webp,image/gif,image/avif' : 'video/mp4'} onChange={(event) => setFile(event.target.files?.[0] || null)} className="input-field" required />
           </div>
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-slate-700">Title</label>
@@ -113,13 +127,14 @@ export default function AdminMediaManager() {
           {kind === 'service-image' && (
             <div>
               <label className="mb-1.5 block text-sm font-semibold text-slate-700">Linked service</label>
-              <select value={serviceId} onChange={(event) => setServiceId(event.target.value)} className="input-field">
+              <select value={serviceId} onChange={(event) => setServiceId(event.target.value)} className="input-field" required>
                 <option value="">Select a service</option>
                 {services.map((service) => <option key={service._id} value={service._id}>{service.name}</option>)}
               </select>
             </div>
           )}
         </div>
+        {previewUrl && <img src={previewUrl} alt="Service image preview" className="mt-4 h-40 w-full rounded-xl object-cover sm:w-72" />}
         <button type="submit" disabled={saving} className="btn-primary mt-5 flex items-center gap-2">
           <Upload className="h-4 w-4" /> {saving ? 'Uploading...' : 'Upload'}
         </button>
@@ -137,9 +152,11 @@ export default function AdminMediaManager() {
               <p className="text-xs font-bold uppercase text-blue-700">{item.kind}</p>
               <p className="mt-1 font-bold text-slate-900">{item.title || item.customerName || 'Untitled media'}</p>
               <div className="mt-4 flex gap-2">
-                <button type="button" onClick={() => togglePublished(item)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700">
-                  {item.published ? 'Unpublish' : 'Publish'}
-                </button>
+                {item.kind !== 'service-image' && (
+                  <button type="button" onClick={() => togglePublished(item)} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700">
+                    {item.published ? 'Unpublish' : 'Publish'}
+                  </button>
+                )}
                 <button type="button" onClick={() => remove(item._id)} className="ml-auto flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">
                   <Trash2 className="h-3.5 w-3.5" /> Delete
                 </button>

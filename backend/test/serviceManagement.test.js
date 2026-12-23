@@ -82,6 +82,7 @@ test('admin can manage provider-owned services through audited admin endpoints',
     approvalStatus: 'Approved',
     isActive: true,
     name: 'Approved Provider',
+    email: 'approved-provider@example.test',
   };
   const records = new Map([
     [editableId, {
@@ -127,7 +128,19 @@ test('admin can manage provider-owned services through audited admin endpoints',
     async withTransaction(callback) { await callback(); },
     async endSession() {},
   });
-  Service.find = () => query([...records.values()]);
+  let populateProjection = '';
+  Service.find = () => ({
+    sort() { return this; },
+    populate(path, fields) {
+      assert.equal(path, 'createdBy');
+      populateProjection = fields;
+      return this;
+    },
+    lean: async () => [...records.values()].map((record) => ({
+      ...record,
+      createdBy: { ...owner, _id: record.createdBy },
+    })),
+  });
   Service.findById = (id) => query(records.get(String(id)));
   Service.findOneAndUpdate = async (filter, update) => {
     const current = records.get(String(filter._id));
@@ -154,18 +167,22 @@ test('admin can manage provider-owned services through audited admin endpoints',
     assert.equal(listResponse.status, 200);
     const listBody = await listResponse.json();
     assert.equal(listBody.count, 3);
-    assert.equal(String(listBody.services[0].createdBy), providerId);
+    assert.equal(String(listBody.services[0].createdBy._id), providerId);
+    assert.equal(listBody.services[0].createdBy.name, 'Approved Provider');
+    assert.equal(listBody.services[0].createdBy.email, 'approved-provider@example.test');
+    assert.match(populateProjection, /name email phone role approvalStatus isActive/);
 
     const updateResponse = await request(
       baseUrl,
       `/api/admin/services/${editableId}`,
       adminToken,
       'PUT',
-      { basePrice: 149 }
+      { basePrice: 149, commissionPercent: 12 }
     );
     assert.equal(updateResponse.status, 200);
     const updated = (await updateResponse.json()).service;
     assert.equal(updated.basePrice, 149);
+    assert.equal(updated.commissionPercent, 12);
     assert.equal(String(updated.createdBy), providerId);
     assert.equal(audits.at(-1).action, 'updated');
     assert.equal(String(audits.at(-1).serviceId), editableId);

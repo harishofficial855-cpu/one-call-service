@@ -5,7 +5,6 @@ import mongoose from 'mongoose';
 import Doctor from '../models/Doctor.js';
 import Hospital from '../models/Hospital.js';
 import Provider from '../models/Provider.js';
-import ProviderPhoneVerification from '../models/ProviderPhoneVerification.js';
 import Service from '../models/Service.js';
 import User from '../models/User.js';
 import Booking from '../models/Booking.js';
@@ -24,7 +23,7 @@ const captureResponse = (handler, req) => new Promise((resolve, reject) => {
   handler(req, res, reject);
 });
 
-test('provider applications require a verified mobile and submit without a payment step', async (t) => {
+test('provider applications accept a saved phone without OTP or document uploads', async (t) => {
   const originals = [
     [User, 'exists', User.exists],
     [User, 'create', User.create],
@@ -35,14 +34,12 @@ test('provider applications require a verified mobile and submit without a payme
     [Provider, 'deleteOne', Provider.deleteOne],
     [Service, 'create', Service.create],
     [Service, 'deleteMany', Service.deleteMany],
-    [ProviderPhoneVerification, 'findOneAndUpdate', ProviderPhoneVerification.findOneAndUpdate],
   ];
   t.after(() => originals.forEach(([model, name, original]) => { model[name] = original; }));
 
   const userId = new mongoose.Types.ObjectId();
   let createdUser;
   let createdProvider;
-  let phoneVerified = false;
   let userCreateCount = 0;
   User.exists = async () => false;
   Hospital.exists = async () => false;
@@ -60,19 +57,13 @@ test('provider applications require a verified mobile and submit without a payme
   Provider.deleteOne = async () => ({ deletedCount: 1 });
   Service.create = async (values) => values;
   Service.deleteMany = async () => ({ deletedCount: 1 });
-  ProviderPhoneVerification.findOneAndUpdate = async (filter) => {
-    assert.equal(filter.phone, '919876543210');
-    return phoneVerified ? { _id: new mongoose.Types.ObjectId() } : null;
-  };
-
   const handler = createProviderRegistrationHandler({
     storeUploads: async (files, ownerId) => {
       assert.equal(String(ownerId), String(userId));
-      assert.ok(files.profilePhoto[0]);
-      assert.ok(files.identityDocument[0]);
+      assert.equal(files.profilePhoto, undefined);
       return {
-        profilePhoto: 'data:image/png;base64,dGVzdA==',
-        documents: { identity: '507f1f77bcf86cd799439013' },
+        profilePhoto: '',
+        documents: {},
       };
     },
     deleteUploads: async () => {},
@@ -89,27 +80,38 @@ test('provider applications require a verified mobile and submit without a payme
       experience: '3 years',
       location: 'Hyderabad',
       description: 'Residential plumbing services',
-      phoneVerificationToken: 'a'.repeat(64),
-    },
-    files: {
-      profilePhoto: [{ originalname: 'profile.png' }],
-      identityDocument: [{ originalname: 'identity.pdf' }],
     },
   };
-  const denied = await captureResponse(handler, request);
-  assert.equal(denied.statusCode, 403);
-  assert.equal(userCreateCount, 0);
-
-  phoneVerified = true;
   const response = await captureResponse(handler, request);
 
   assert.equal(response.statusCode, 201);
   assert.equal(response.body.success, true);
   assert.equal(response.body.provider.approvalStatus, 'Pending');
   assert.equal('payment' in response.body, false);
-  assert.equal(createdUser.profilePhoto, 'data:image/png;base64,dGVzdA==');
-  assert.deepEqual(createdProvider.documents, { identity: '507f1f77bcf86cd799439013' });
+  assert.equal(createdUser.phone, '+91 9876543210');
+  assert.equal(createdUser.profilePhoto, '');
+  assert.equal('documents' in createdProvider, false);
+  assert.equal(userCreateCount, 1);
   assert.equal('registrationPaymentStatus' in createdProvider, false);
+});
+
+test('provider OTP registration endpoints are no longer available', async (t) => {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/auth', authRoutes);
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  await new Promise((resolve, reject) => {
+    server.once('listening', resolve);
+    server.once('error', reject);
+  });
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/auth/provider/phone-otp/request`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: '+91 9876543210' }),
+  });
+  assert.equal(response.status, 404);
 });
 
 test('admin can approve a provider application without a payment record', async (t) => {
