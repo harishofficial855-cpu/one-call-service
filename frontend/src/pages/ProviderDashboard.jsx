@@ -4,6 +4,7 @@ import { CalendarDays, CheckCircle2, Clock3, MapPin, UserCircle } from 'lucide-r
 import api from '../services/api';
 import { useAuthStore } from '../store';
 import { connectRealtime } from '../services/realtime';
+import ProviderWorksManager from '../components/ProviderWorksManager';
 
 const ACTIVE_STATUSES = ['Provider Assigned', 'On The Way', 'Service Started'];
 const SERVICE_CATEGORIES = [
@@ -235,6 +236,10 @@ export default function ProviderDashboard() {
             <p className="mt-3 text-3xl font-extrabold text-slate-900">{loading ? '—' : value}</p>
           </div>
         ))}
+      </div>
+
+      <div className="mb-8">
+        <ProviderWorksManager mode="provider" providerName={account?.name || 'Your service card'} />
       </div>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">

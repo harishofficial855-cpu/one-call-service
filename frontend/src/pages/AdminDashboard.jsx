@@ -14,7 +14,7 @@ import AdminReviewModeration from '../components/AdminReviewModeration';
 import AdminCategoryLandings from '../components/AdminCategoryLandings';
 
 const EMPTY_FORM = { name: '', category: '', description: '', basePrice: '', estimatedTime: '', isActive: true };
-const CATEGORIES = ['Haircut', 'Women Haircut', 'Plumber', 'Electrician', 'Water Tank Cleaning', 'House Cleaning', 'Painting Service', 'Electronics Repair Service', 'Home Construction', 'Reels / Event Video Shoot', 'Chef', 'Security', 'Water Can', 'Tent Service', 'Goat Cutter', 'Chicken Cutter', 'Yoga & Diet Teacher', 'Nurse', 'Physiotherapy', 'Food Diet Teacher', 'Caretaker', 'Other'];
+const CATEGORIES = ['Haircut', 'Women Haircut', "Women's Haircut", 'Plumber', 'Electrician', 'Electrical Services', 'Water Tank Cleaning', 'House Cleaning', 'Painting Service', 'Electronics Repair Service', 'Home Construction', 'Reels / Event Video Shoot', 'Chef', 'Security', 'Water Can', 'Tent Service', 'Goat Cutter', 'Mutton Cutter', 'Chicken Cutter', 'Yoga & Diet Teacher', 'Nurse', 'Physiotherapy', 'Food Diet Teacher', 'Caretaker', 'Other'];
 
 export default function AdminDashboard() {
   const logout = useAuthStore((state) => state.logout);

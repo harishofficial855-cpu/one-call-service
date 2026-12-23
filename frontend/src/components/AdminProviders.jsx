@@ -6,6 +6,7 @@ import {
   rejectProviderVerification,
   revokeProviderVerification,
 } from '../services/providerVerificationApi';
+import ProviderWorksManager from './ProviderWorksManager';
 
 const PAGE_SIZE = 10;
 
@@ -201,7 +202,7 @@ export default function AdminProviders() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-black text-white">Service Providers</h2>
-          <p className="mt-1 text-sm text-slate-400">Read-only provider records from the connected database.</p>
+          <p className="mt-1 text-sm text-slate-400">Review providers and manage each provider’s independent work catalog and INR pricing.</p>
         </div>
         <p className="rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm text-slate-300">
           Total providers: <strong className="text-white">{providers.length}</strong>
@@ -405,6 +406,15 @@ export default function AdminProviders() {
               </button>
             </div>
           </section>
+          {selectedProvider.userId?._id && (
+            <div className="mt-6 border-t border-slate-700 pt-5">
+              <ProviderWorksManager
+                mode="admin"
+                providerUserId={String(selectedProvider.userId._id)}
+                providerName={selectedProvider.userId.name}
+              />
+            </div>
+          )}
         </section>
       )}
     </section>

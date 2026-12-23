@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import Booking from '../models/Booking.js';
 import Service from '../models/Service.js';
 import Provider from '../models/Provider.js';
+import ProviderServiceVerification from '../models/ProviderServiceVerification.js';
+import User from '../models/User.js';
 import { asyncHandler } from '../middleware/errorHandler.js';
 import { findEligibleProviders } from '../services/bookingEligibility.js';
 import { createNotifications } from '../services/notifications.js';
@@ -85,8 +87,41 @@ export const createBooking = asyncHandler(async (req, res) => {
   if (!service) {
     return res.status(404).json({ success: false, message: 'Active service listing was not found.' });
   }
+  if (!Number.isFinite(Number(service.basePrice)) || Number(service.basePrice) <= 0) {
+    return res.status(409).json({ success: false, message: 'This work does not have a valid fixed price yet.' });
+  }
 
-  const eligibleProviders = await findEligibleProviders(service.category, address);
+  let eligibleProviders = await findEligibleProviders(service.category, address);
+  let assignedProviderUserId = service.createdBy;
+  if (!assignedProviderUserId) {
+    const verifications = await ProviderServiceVerification.find({
+      selectedServiceIds: service._id,
+      status: 'approved',
+      publicationStatus: 'published',
+    }).select('providerUserId').lean();
+    const assignedProviderIds = [...new Set(verifications.map((verification) => String(verification.providerUserId)))];
+    if (assignedProviderIds.length > 1) {
+      return res.status(409).json({ success: false, message: 'This work is linked to multiple providers and cannot be booked until its assignment is resolved.' });
+    }
+    assignedProviderUserId = assignedProviderIds[0] || null;
+  }
+  if (assignedProviderUserId) {
+    const approvedProviderAccount = await User.exists({
+      _id: assignedProviderUserId,
+      role: 'provider',
+      isActive: true,
+      approvalStatus: 'Approved',
+    });
+    if (!approvedProviderAccount) {
+      return res.status(409).json({ success: false, message: 'This provider is not currently available for bookings.' });
+    }
+    eligibleProviders = eligibleProviders.filter(
+      (provider) => String(provider.userId) === String(assignedProviderUserId)
+    );
+    if (!eligibleProviders.length) {
+      return res.status(409).json({ success: false, message: 'This provider is not approved for this service or does not cover the requested location.' });
+    }
+  }
   if (!eligibleProviders.length) {
     return res.status(409).json({ success: false, message: 'No approved provider currently covers this service and location.' });
   }

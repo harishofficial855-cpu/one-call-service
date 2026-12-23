@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { MapPin, Search, Star } from 'lucide-react';
 import api from '../services/api';
 import ProviderContactButtons from './ProviderContactButtons';
-import { filterPublicProviders, getPublicProviderCategories, getPublicProviderLocations } from '../services/providerDirectory';
+import {
+  filterPublicProviders,
+  getPublicProviderCategories,
+  getPublicProviderLocations,
+  hasCompleteProviderCatalog,
+} from '../services/providerDirectory';
 
 export default function PublicProviderDirectory() {
   const [providers, setProviders] = useState([]);
@@ -36,9 +42,13 @@ export default function PublicProviderDirectory() {
 
   const categories = useMemo(() => getPublicProviderCategories(providers), [providers]);
   const locations = useMemo(() => getPublicProviderLocations(providers), [providers]);
+  const completeCatalogProviders = useMemo(
+    () => providers.filter(hasCompleteProviderCatalog),
+    [providers]
+  );
   const filteredProviders = useMemo(
-    () => filterPublicProviders(providers, { search, category, location }),
-    [providers, search, category, location]
+    () => filterPublicProviders(completeCatalogProviders, { search, category, location }),
+    [completeCatalogProviders, search, category, location]
   );
 
   return (
@@ -53,7 +63,7 @@ export default function PublicProviderDirectory() {
             </p>
           )}
         </div>
-        <p className="text-sm text-slate-500">Contact providers directly for service availability.</p>
+        <p className="text-sm text-slate-500">Browse provider-specific fixed prices and book the exact work you need.</p>
       </div>
 
       <div className="mb-6 grid gap-3 sm:grid-cols-3">
@@ -106,6 +116,35 @@ export default function PublicProviderDirectory() {
                   ) : <p className="text-slate-500">No reviews yet</p>}
                 </div>
                 {provider.description && <p className="mt-3 line-clamp-3 text-sm leading-6 text-slate-600">{provider.description}</p>}
+                <div className="mt-5 border-t border-slate-100 pt-4">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h4 className="font-bold text-slate-900">Available works</h4>
+                    <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-bold text-blue-800">
+                      {(provider.works || []).length} listed
+                    </span>
+                  </div>
+                  {provider.works?.length ? (
+                    <ul className="space-y-2">
+                      {provider.works.map((work) => (
+                        <li key={work._id} className="flex flex-col gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="min-w-0">
+                            <p className="break-words text-sm font-semibold text-slate-900">{work.name}</p>
+                            <p className="mt-0.5 text-sm font-extrabold text-blue-800">₹{Number(work.basePrice).toLocaleString('en-IN')} <span className="font-medium text-slate-500">fixed price</span></p>
+                          </div>
+                          <Link
+                            to="/booking"
+                            state={{ serviceId: work._id }}
+                            className="inline-flex shrink-0 items-center justify-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-blue-800"
+                          >
+                            Book Now
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">This provider has not published priced works yet.</p>
+                  )}
+                </div>
               </div>
               <ProviderContactButtons
                 phoneNumber={provider.userId?.phone}
@@ -122,10 +161,14 @@ export default function PublicProviderDirectory() {
       ) : (
         <div className="rounded-3xl border border-dashed border-blue-200 bg-white px-6 py-12 text-center">
           <h3 className="text-lg font-bold text-slate-900">
-            {providers.length ? 'No providers match these filters.' : 'No verified and active providers are available right now.'}
+            {providers.length && !completeCatalogProviders.length
+              ? 'Provider service cards appear after at least 7 active, priced works are configured.'
+              : providers.length ? 'No providers match these filters.' : 'No verified and active providers are available right now.'}
           </h3>
           <p className="mt-2 text-sm text-slate-600">
-            {providers.length ? 'Try another category or location.' : 'Please check back later.'}
+            {providers.length && !completeCatalogProviders.length
+              ? 'No placeholder works or prices are created. Check back after providers configure their real work and INR prices.'
+              : providers.length ? 'Try another category or location.' : 'Please check back later.'}
           </p>
         </div>
       )}

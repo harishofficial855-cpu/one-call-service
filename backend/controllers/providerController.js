@@ -460,9 +460,72 @@ export const getAllProviders = asyncHandler(async (req, res) => {
     ? await Service.find({
       _id: { $in: publishedServiceIds },
       isActive: true,
-    }).select('category description experience serviceLocation address availableTime providerName phone createdBy').lean()
+      isDeleted: { $ne: true },
+    }).select('name category description basePrice image estimatedTime serviceLocation availableTime address experience providerName phone createdBy').lean()
     : [];
   const publishedServiceById = new Map(publishedServices.map((service) => [service._id.toString(), service]));
+  const providerUserIds = [
+    ...new Set([
+      ...profiles.map((provider) => provider.userId?._id?.toString() || provider.userId?.toString()),
+    ].filter(Boolean)),
+  ];
+  const bookableProviderUserIds = new Set(providerUserIds);
+  const works = providerUserIds.length
+    ? await Service.find({
+      createdBy: { $in: providerUserIds },
+      isActive: true,
+      isDeleted: { $ne: true },
+      basePrice: { $gt: 0 },
+    })
+      .select('name category description basePrice image estimatedTime serviceLocation availableTime createdBy')
+      .sort({ createdAt: 1 })
+      .lean()
+    : [];
+  const worksByUser = new Map();
+  works.forEach((work) => {
+    const ownerId = work.createdBy?.toString();
+    if (!ownerId) return;
+    const ownerWorks = worksByUser.get(ownerId) || [];
+    ownerWorks.push({
+      _id: work._id,
+      name: work.name,
+      category: work.category,
+      description: work.description,
+      basePrice: work.basePrice,
+      image: work.image,
+      estimatedTime: work.estimatedTime,
+      serviceLocation: work.serviceLocation,
+      availableTime: work.availableTime,
+    });
+    worksByUser.set(ownerId, ownerWorks);
+  });
+  verifications.forEach((verification) => {
+    const ownerId = verification.providerUserId.toString();
+    if (!bookableProviderUserIds.has(ownerId)) return;
+    const ownerWorks = worksByUser.get(ownerId) || [];
+    verification.selectedServiceIds.forEach((serviceId) => {
+      const service = publishedServiceById.get(serviceId.toString());
+      if (
+        !service ||
+        !service.name ||
+        Number(service.basePrice) <= 0 ||
+        (service.createdBy && service.createdBy.toString() !== ownerId) ||
+        ownerWorks.some((work) => work._id.toString() === service._id.toString())
+      ) return;
+      ownerWorks.push({
+        _id: service._id,
+        name: service.name,
+        category: service.category,
+        description: service.description,
+        basePrice: service.basePrice,
+        image: service.image,
+        estimatedTime: service.estimatedTime,
+        serviceLocation: service.serviceLocation,
+        availableTime: service.availableTime,
+      });
+    });
+    worksByUser.set(ownerId, ownerWorks);
+  });
 
   const profileUserIds = new Set();
   const reviewedProfiles = profiles
@@ -494,6 +557,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       location: provider.location,
       serviceLocations: provider.serviceLocations,
       availability: provider.availability,
+      works: worksByUser.get(provider.userId?._id?.toString()) || [],
       isActive: provider.isActive,
       isVerified: provider.isVerified,
       registrationSource: 'Provider profile',
@@ -519,6 +583,7 @@ export const getAllProviders = asyncHandler(async (req, res) => {
       const mapped = mapLegacyProvider(user, primary ? [primary] : []);
       return {
         ...mapped,
+        works: worksByUser.get(user._id.toString()) || [],
         isVerified: false,
         manualVerificationStatus: verification ? 'approved' : 'unverified',
         publishedServiceIds: selected.map((service) => service._id),

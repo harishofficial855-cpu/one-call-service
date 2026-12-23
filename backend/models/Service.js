@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 const SERVICE_CATEGORIES = [
   'Haircut', 'Women Haircut', 'Plumber', 'Electrician',
   'Water Tank Cleaning', 'House Cleaning', 'Painting Service', 'Electronics Repair Service',
-  'Home Construction',
+  'Home Construction', 'Electrical Services', 'Mutton Cutter', "Women's Haircut",
   'Reels / Event Video Shoot', 'Chef', 'Security', 'Water Can', 'Tent Service',
   'Goat Cutter', 'Chicken Cutter', 'Yoga & Diet Teacher',
   'Nurse', 'Physiotherapy', 'Food Diet Teacher', 'Caretaker', 'Other',
@@ -18,6 +18,8 @@ const serviceSchema = new mongoose.Schema(
     basePrice: { type: Number, required: [true, 'Price is required'], min: 0 },
     image: { type: String, default: '' },
     isActive: { type: Boolean, default: true },
+    isDeleted: { type: Boolean, default: false },
+    archivedAt: { type: Date, default: null },
     estimatedTime: { type: String, default: '' },
     rating: { type: Number, default: 0, min: 0, max: 5 },
     reviewCount: { type: Number, default: 0 },
@@ -36,6 +38,8 @@ const serviceSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+serviceSchema.index({ createdBy: 1, isActive: 1, isDeleted: 1 });
 
 export { SERVICE_CATEGORIES };
 export default mongoose.model('Service', serviceSchema);

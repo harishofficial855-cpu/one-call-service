@@ -161,6 +161,14 @@ and active administrators only.
 Customer bookings use the active service price from MongoDB, require a future
 India Standard Time date and an `HH:mm` time, and are offered only to approved
 providers whose category and service coverage match the requested address.
+Provider-owned service records are individual works grouped under one provider
+card. Providers manage their own works; admins can manage works from the provider
+record in the admin dashboard. Work changes persist to the `Services` collection,
+deleted items are archived to preserve historical booking references, and a
+booking for a provider work is routed only to that work's owner using the saved
+MongoDB price. Add real provider-confirmed work names and prices; no example
+offers are seeded. Customer provider cards publish only when the catalog has at
+least 7 active, priced works (10 recommended).
 Providers accept requests atomically; MongoDB indexes reserve a provider's
 date/time slot and prevent duplicate active requests. Providers progress their
 own accepted bookings through arrival, service start, and completion. Only the
@@ -524,7 +532,11 @@ the backend service and include this collection in secure backups.
 - `GET /api/services/:id` - Get service details
 - `POST /api/services` - Create service (admin)
 - `PUT /api/services/:id` - Update service (admin)
-- `DELETE /api/services/:id` - Delete service (admin)
+- `DELETE /api/services/:id` - Archive service (admin)
+- `GET /api/providers/my/works` and `POST /api/providers/my/works` - List/add works owned by the signed-in approved provider
+- `PUT /api/providers/my/works/:workId` and `DELETE /api/providers/my/works/:workId` - Update/archive the signed-in provider's own work
+- `GET /api/admin/providers/:providerUserId/works` - List a provider's works (admin)
+- `POST`, `PUT`, and `DELETE /api/admin/providers/:providerUserId/works[/:workId]` - Admin work management
 
 ### Bookings
 - `POST /api/bookings` - Create new booking

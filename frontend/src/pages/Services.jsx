@@ -73,6 +73,7 @@ export default function Services() {
     setCategory('');
     setLocation('');
   };
+  const catalogServices = services.filter((service) => !service.createdBy);
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -115,7 +116,7 @@ export default function Services() {
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="text-2xl font-extrabold text-slate-900">Available services</h2>
-            {!loading && !error && <p className="mt-1 text-sm text-slate-500">{services.length} {services.length === 1 ? 'listing' : 'listings'}</p>}
+            {!loading && !error && <p className="mt-1 text-sm text-slate-500">{catalogServices.length} {catalogServices.length === 1 ? 'listing' : 'listings'}</p>}
           </div>
           <Link to="/register-provider" className="text-sm font-bold text-blue-700 hover:text-blue-900">Are you a provider? Register here</Link>
         </div>
@@ -148,15 +149,15 @@ export default function Services() {
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 3 }, (_, index) => <div key={index} className="h-80 animate-pulse rounded-2xl bg-slate-200" />)}
           </div>
-        ) : services.length ? (
+        ) : catalogServices.length ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {services.map((service) => <ServiceCard key={service._id} service={service} onDeleted={handleDeleted} onEdit={setEditService} />)}
+            {catalogServices.map((service) => <ServiceCard key={service._id} service={service} onDeleted={handleDeleted} onEdit={setEditService} />)}
           </div>
         ) : (
           <div className="rounded-3xl border border-dashed border-blue-200 bg-white px-6 py-14 text-center">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-50 text-blue-700"><MapPin className="h-7 w-7" /></div>
-            <h3 className="mt-4 text-xl font-bold text-slate-900">No services available right now.</h3>
-            <p className="mt-2 text-sm text-slate-600">Try another search or clear your filters.</p>
+            <h3 className="mt-4 text-xl font-bold text-slate-900">Browse provider works below.</h3>
+            <p className="mt-2 text-sm text-slate-600">Each provider has one card with their own active, fixed-price works.</p>
             {(category || search || location) && <button type="button" onClick={clearFilters} className="mt-5 rounded-xl bg-blue-700 px-5 py-3 text-sm font-bold text-white hover:bg-blue-800">Clear filters</button>}
           </div>
         )}

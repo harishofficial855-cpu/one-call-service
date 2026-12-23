@@ -78,9 +78,13 @@ test('public provider directory includes approved legacy users and excludes pend
     return queryFor([legacyApproved, legacyMissingApproval, pending, rejected], {});
   };
   Service.find = () => queryFor([{
+    _id: '507f1f77bcf86cd799439031',
+    name: 'Bathroom cleaning',
     createdBy: '507f1f77bcf86cd799439022',
     category: 'House Cleaning',
     description: 'Existing service description',
+    basePrice: 450,
+    isActive: true,
     experience: '6 years',
     serviceLocation: 'Hanamkonda',
     providerName: 'Legacy Provider',
@@ -111,6 +115,7 @@ test('public provider directory includes approved legacy users and excludes pend
     assert.equal(legacy.experience, '');
     assert.equal(legacy.description, '');
     assert.equal(legacy.location, '');
+    assert.deepEqual(legacy.works, []);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     Provider.find = originalProviderFind;

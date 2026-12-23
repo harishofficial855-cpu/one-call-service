@@ -4,7 +4,7 @@ import api from '../services/api';
 
 const CATEGORIES = [
   'Plumber', 'House Cleaning', 'Water Tank Cleaning',
-  'Electrical Services', 'Home Construction', 'Haircut', 'Mutton Cutter', "Women's Haircut",
+  'Electrical Services', 'Electrician', 'Home Construction', 'Haircut', 'Women Haircut', 'Mutton Cutter', "Women's Haircut",
 ];
 
 export default function EditServiceModal({ service, onClose, onSaved }) {
