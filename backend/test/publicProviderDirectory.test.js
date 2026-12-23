@@ -267,3 +267,84 @@ test('public provider directory is verified-active only and excludes private fie
     Review.aggregate = originalAggregate;
   }
 });
+
+test('approved verification publishes its selected pending service without approving the provider account', async () => {
+  const originalProviderFind = Provider.find;
+  const originalUserFind = User.find;
+  const originalServiceFind = Service.find;
+  const originalVerificationFind = ProviderServiceVerification.find;
+  const originalAggregate = Review.aggregate;
+  const providerUserId = '507f1f77bcf86cd799439041';
+  const providerProfileId = '507f1f77bcf86cd799439042';
+  const serviceId = '507f1f77bcf86cd799439043';
+  const provider = {
+    _id: providerProfileId,
+    userId: {
+      _id: providerUserId,
+      name: 'Approved provider',
+      phone: '9988776655',
+      approvalStatus: 'Approved',
+      isActive: true,
+    },
+    serviceCategory: 'Electrical Services',
+    location: 'Warangal',
+    isActive: true,
+    isVerified: true,
+  };
+  const serviceFilterCalls = [];
+  Provider.find = () => queryFor([provider], {});
+  User.find = () => queryFor([], {});
+  Service.find = (filter) => {
+    serviceFilterCalls.push(filter);
+    if (filter.createdBy) return queryFor([], {});
+    return queryFor([{
+      _id: serviceId,
+      name: 'ARMOD Wire Running',
+      category: 'Electrical Services',
+      description: 'Original registration description',
+      basePrice: 450,
+      createdBy: providerUserId,
+      isActive: false,
+      approvalStatus: 'Pending',
+      image: 'original-service-image',
+    }], {});
+  };
+  ProviderServiceVerification.find = () => queryFor([{
+    providerUserId,
+    status: 'approved',
+    publicationStatus: 'published',
+    selectedServiceIds: [serviceId],
+  }], {});
+  Review.aggregate = async () => [];
+
+  const app = express();
+  app.use('/api/providers', providerRoutes);
+  const server = app.listen(0, '127.0.0.1');
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('listening', resolve);
+      server.once('error', reject);
+    });
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/providers`);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.count, 1);
+    assert.equal(body.providers[0].userId.name, 'Approved provider');
+    assert.equal(body.providers[0].works[0].name, 'ARMOD Wire Running');
+    assert.equal(body.providers[0].works[0].basePrice, 450);
+    assert.equal(body.providers[0].works[0].image, 'original-service-image');
+    assert.equal(body.providers[0].works[0].description, 'Original registration description');
+    const publishedFilter = serviceFilterCalls.find((filter) => filter._id);
+    assert.deepEqual(publishedFilter.isActive, undefined);
+    assert.equal(publishedFilter.approvalStatus, undefined);
+    assert.deepEqual(publishedFilter.isDeleted, { $ne: true });
+    assert.deepEqual(publishedFilter.basePrice, { $gt: 0 });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    Provider.find = originalProviderFind;
+    User.find = originalUserFind;
+    Service.find = originalServiceFind;
+    ProviderServiceVerification.find = originalVerificationFind;
+    Review.aggregate = originalAggregate;
+  }
+});

@@ -39,8 +39,11 @@ test('admin provider listing returns profile and legacy accounts without exposin
       email: 'profile@example.test',
       phone: '9000000001',
       approvalStatus: 'Approved',
+      isActive: true,
+      serviceName: 'Electrical Services Service',
+      serviceDescription: 'ARMOD Wire Running',
     },
-    serviceCategory: 'Plumber',
+    serviceCategory: 'Electrical Services',
     location: 'Warangal',
     isVerified: false,
     isActive: true,
@@ -72,6 +75,9 @@ test('admin provider listing returns profile and legacy accounts without exposin
     email: 'profile@example.test',
     phone: '9000000001',
     approvalStatus: 'Approved',
+    isActive: true,
+    serviceName: 'Electrical Services Service',
+    serviceDescription: 'ARMOD Wire Running',
     createdAt: new Date('2025-01-02T00:00:00.000Z'),
   };
 
@@ -88,13 +94,33 @@ test('admin provider listing returns profile and legacy accounts without exposin
     assert.deepEqual(filter, { role: 'provider' });
     return queryFor([profileUser, legacyUser], (fields) => { userProjection = fields; });
   };
-  Service.find = () => queryFor([{
+  const profileService = {
+    _id: '507f1f77bcf86cd799439015',
+    name: 'Electrical Services Service',
+    category: 'Electrical Services',
+    createdBy: userId,
+    description: 'ARMOD Wire Running',
+    basePrice: 0,
+    originalPrice: null,
+    discountPercent: 0,
+    commissionPercent: 10,
+    image: 'provider-service-image',
+    approvalStatus: 'Pending',
+    moderationStatus: 'Active',
+    isActive: false,
+  };
+  Service.find = () => queryFor([profileService, {
+    _id: '507f1f77bcf86cd799439016',
+    name: 'House Cleaning Service',
     category: 'House Cleaning',
     createdBy: legacyUser._id,
     description: 'Existing legacy description',
     experience: '5 years',
     serviceLocation: 'Hanamkonda',
     providerName: 'Legacy Provider',
+    basePrice: 250,
+    approvalStatus: 'Pending',
+    isActive: false,
   }], undefined);
   ProviderServiceVerification.find = () => queryFor([], {});
 
@@ -134,6 +160,12 @@ test('admin provider listing returns profile and legacy accounts without exposin
     assert.equal(body.providers[0]._id, profile._id);
     assert.equal(body.providers[0].approvalStatus, 'Approved');
     assert.equal(body.providers[0].isVerified, false);
+    assert.equal(body.providers[0].accountIsActive, true);
+    assert.equal(body.providers[0].userId.serviceDescription, 'ARMOD Wire Running');
+    assert.equal(body.providers[0].exactMatches.length, 1);
+    assert.equal(body.providers[0].exactMatches[0]._id, profileService._id);
+    assert.equal(body.providers[0].manualCandidates.length, 0);
+    assert.equal(body.providers[0].legacyMappingStatus, 'verified');
     assert.equal(body.providers[1].isVerified, null);
     assert.equal(body.providers[1]._id, legacyUser._id);
     assert.equal(body.providers[1].isActive, false);
@@ -145,6 +177,7 @@ test('admin provider listing returns profile and legacy accounts without exposin
     assert.doesNotMatch(providerProjection, /bankDetails|documents/);
     assert.match(providerProjection, /isVerified/);
     assert.match(populateProjection, /approvalStatus/);
+    assert.match(populateProjection, /serviceDescription/);
     assert.match(populateProjection, /rejectionReason/);
     assert.doesNotMatch(userProjection, /password|googleId/);
     assert.match(userProjection, /approvalStatus/);
